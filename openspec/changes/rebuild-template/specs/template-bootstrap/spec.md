@@ -83,23 +83,34 @@ copy in `.github/template/`. It SHALL then delete:
 - **THEN** none of the files above exist, and `docs/TEMPLATE.md` remains as the customisation checklist
 
 ### Requirement: No template name left behind
-After a bootstrap, the only remaining occurrence of the string `fastapi-app-template` in tracked files
-SHALL be the provenance line in the generated README, and the bootstrap SHALL check this itself. If
-any other occurrence remains, it SHALL fail and list each file and line.
+After a bootstrap, the only remaining occurrence of the string `fastapi-app-template` in tracked files,
+apart from occurrences inside the new project's own names, SHALL be the provenance line in the
+generated README, and the bootstrap SHALL check this itself: on the planned result before it changes
+any file, and again after the post-steps. If any other occurrence remains, it SHALL fail and list
+each file and line.
 
 #### Scenario: Leftover detection
 - **WHEN** a new file containing `fastapi-app-template` is added outside the manifest and the bootstrap runs
-- **THEN** the bootstrap exits non-zero and names that file and line
+- **THEN** the bootstrap exits non-zero, names that file and line, and has changed no file
+
+#### Scenario: Name that contains the template name
+- **WHEN** the bootstrap runs with `name=fastapi-app-template-demo`
+- **THEN** it exits 0, and the project name, repository URL and Pages URL each read `fastapi-app-template-demo` exactly
 
 ### Requirement: Template owner handle left only where allowed
 After a bootstrap, the template owner's handle `u-ways` SHALL remain only in references to
 `u-ways/oss-security-workflows`, the README provenance line, the template's copyright line in
-`LICENSE` and the `Owner` and `Deciders` rows of inherited ADRs. The bootstrap SHALL check this itself and fail
-with each file and line otherwise.
+`LICENSE` and the `Owner` and `Deciders` rows of inherited ADRs, unless it is part of the new
+project's own owner, code owner or repository. The bootstrap SHALL check this itself and fail with
+each file and line otherwise.
 
 #### Scenario: Owner handle left behind
-- **WHEN** a file in the manifest mentions `@u-ways` outside the allow-listed places and the bootstrap runs
+- **WHEN** a file in the manifest mentions `@u-ways` outside the allow-listed places and the bootstrap runs with another owner, including `u-ways-e`
 - **THEN** the bootstrap exits non-zero and names that file and line
+
+#### Scenario: Repository of the template owner
+- **WHEN** the bootstrap runs with `owner=u-ways`
+- **THEN** it exits 0, with `* @u-ways` in `CODEOWNERS` and no second copyright line for the same owner
 
 ### Requirement: Bootstrap is safe to re-run and preview
 Running the bootstrap on an already bootstrapped tree SHALL exit 0, print that there is nothing to do

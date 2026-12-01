@@ -874,10 +874,17 @@ in order:
 7. Run the post-steps, which are mandatory: `uv run --locked python scripts/openapi.py export`, so
    the committed document carries the new title and description, then `uv lock --check`. If `uv` is
    not on `PATH`, fail with "uv is required; run `just setup` or set up the CI toolchain" before
-   anything is committed.
+   anything is committed. The post-steps run without `GH_TOKEN` and `GITHUB_TOKEN`, because they
+   import the project and its dependencies.
 8. Run the leftover scan over `git ls-files` (or a directory walk outside git). It fails on any
    occurrence of `fastapi-app-template`, or of the handle `u-ways` as a whole word, that no
-   `allowed_leftovers` entry accepts, and lists each file and line.
+   `allowed_leftovers` entry accepts and that does not lie inside one of the new project's own names
+   (slug, owner, code owner, name, app name, Pages host), and lists each file and line. The same scan
+   runs on the planned result before step 3 changes anything (skipping the regenerated OpenAPI
+   document), so a leftover leaves the tree untouched; a post-step failure prints how to restore it.
+
+All replacements in step 3 run in one pass, so a new name that contains the template name (such as
+`fastapi-app-template-demo`) is not replaced a second time.
 
 `--dry-run` prints the plan. `--commit-to-github` additionally builds a GraphQL `createCommitOnBranch`
 mutation from `git status --porcelain`:

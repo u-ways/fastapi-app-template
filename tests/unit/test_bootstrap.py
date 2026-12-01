@@ -61,6 +61,7 @@ def tools(tmp_path: Path) -> Path:
     (bin_dir / "uv").write_text(
         "#!/usr/bin/env bash\n"
         f'echo "uv $*" >> "{log}"\n'
+        f'echo "${{GH_TOKEN-unset}} ${{GITHUB_TOKEN-unset}}" >> "{tmp_path}/tokens"\n'
         'if [ "$1 $2 $3" = "run --locked python" ]; then shift 3; '
         f'PYTHONPATH="$PWD/src" exec "{sys.executable}" "$@"; fi\n'
         "exit 0\n"
@@ -236,17 +237,49 @@ def test_should_fail_before_any_change_without_uv(tree: Path) -> None:
 
 def test_should_report_unknown_files_naming_the_template(tree: Path, tools: Path) -> None:
     (tree / "notes.txt").write_text("first line\nsee fastapi-app-template for details\n")
+    before = snapshot(tree)
     result = bootstrap(tree, tools, "name=billing-api", "owner=example-org")
     assert result.returncode != 0, "a leftover fails the bootstrap"
     assert "notes.txt:2:" in result.stderr, "the file and line are named"
+    assert snapshot(tree) == before, "the leftover is found before any file changes, so a re-run is possible"
+    assert calls(tools) == [], "no post-step ran"
 
 
-def test_should_report_a_leftover_owner_handle(tree: Path, tools: Path) -> None:
+@pytest.mark.parametrize("owner", ["example-org", "u-ways-e"])
+def test_should_report_a_leftover_owner_handle(tree: Path, tools: Path, owner: str) -> None:
     security = tree / "SECURITY.md"
     security.write_text(security.read_text() + "\nQuestions go to @u-ways.\n")
-    result = bootstrap(tree, tools, "name=billing-api", "owner=example-org")
+    result = bootstrap(tree, tools, "name=billing-api", f"owner={owner}")
     assert result.returncode != 0, "the owner handle is not allowed there"
     assert "SECURITY.md:" in result.stderr, result.stderr
+
+
+def test_should_bootstrap_a_repository_of_the_template_owner(tree: Path, tools: Path) -> None:
+    owner = MANIFEST["template_owner"]
+    result = bootstrap(tree, tools, "name=billing-api", f"owner={owner}")
+    assert result.returncode == 0, result.stderr
+    assert f"* @{owner}" in (tree / ".github" / "CODEOWNERS").read_text(), "the owner is the code owner"
+    assert f'Repository = "https://github.com/{owner}/billing-api"' in (tree / "pyproject.toml").read_text()
+    licence = (tree / "LICENSE").read_text()
+    assert licence.count(owner) == 1, "the template's copyright line already names the owner"
+
+
+def test_should_keep_a_name_that_contains_the_template_name(tree: Path, tools: Path) -> None:
+    name = MANIFEST["template_name"] + "-demo"
+    result = bootstrap(tree, tools, f"name={name}", "owner=example-org")
+    assert result.returncode == 0, result.stderr
+    assert tomllib.loads((tree / "pyproject.toml").read_text())["project"]["name"] == name, "the project name"
+    assert f'Repository = "https://github.com/example-org/{name}"' in (tree / "pyproject.toml").read_text()
+    assert f"https://example-org.github.io/{name}/" in (tree / "docs" / "OPENAPI.md").read_text(), "Pages URL"
+    everything = b"".join(snapshot(tree).values()).decode(errors="ignore")
+    assert f"{name}-demo" not in everything, "the new name is never replaced a second time"
+
+
+def test_should_keep_tokens_from_the_post_steps(tree: Path, tools: Path) -> None:
+    env = {"GH_TOKEN": "secret-token", "GITHUB_TOKEN": "secret-token"}
+    result = bootstrap(tree, tools, "name=billing-api", "owner=example-org", env=env)
+    assert result.returncode == 0, result.stderr
+    assert (tools.parent / "tokens").read_text().splitlines() == ["unset unset"] * 2, "no post-step sees a token"
 
 
 def test_should_change_nothing_on_a_second_run(tree: Path, tools: Path) -> None:

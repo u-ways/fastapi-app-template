@@ -42,6 +42,9 @@ BLOCKS = (
     ),
 )
 FLAGS = ("dry-run", "commit-to-github")
+# Written by the post-steps from the renamed sources, so the scan before applying skips them.
+REGENERATED = (Path("docs/api/openapi.json"),)
+RESTORE_HINT = "The tree is half bootstrapped; restore it with `git checkout -- .`, fix the problem and run again."
 KEYS = ("name", "owner", "description", "code-owner")
 
 
@@ -173,16 +176,25 @@ def escape_description(text: str, path: Path) -> str:
 
 
 def replace_identity(text: str, path: Path, manifest: dict[str, Any], inputs: Inputs) -> str:
+    """Replace the template identity in one pass, so a new name that contains the template name is never
+    replaced again (`billing` in `owner/fastapi-app-template-billing` stays as written)."""
     owner, name = manifest["template_owner"], manifest["template_name"]
     template_repo = manifest["template_repository"]
-    text = text.replace(f"https://{owner}.github.io/{name}", f"https://{inputs.owner.lower()}.github.io/{inputs.name}")
-    text = text.replace(f"ghcr.io/{template_repo}", f"ghcr.io/{inputs.owner.lower()}/{inputs.name.lower()}")
-    text = text.replace(template_repo, inputs.repo)
-    text = text.replace(name, inputs.app)
     old = manifest["template_description"]
     if path.suffix in (".yml", ".yaml"):
-        return text.replace(json.dumps(old), json.dumps(inputs.description, ensure_ascii=False))
-    return text.replace(old, escape_description(inputs.description, path))
+        description = {json.dumps(old): json.dumps(inputs.description, ensure_ascii=False)}
+    else:
+        description = {old: escape_description(inputs.description, path)}
+    # The most specific first: at each position the first alternative that matches wins.
+    replacements = {
+        f"https://{owner}.github.io/{name}": f"https://{inputs.owner.lower()}.github.io/{inputs.name}",
+        f"ghcr.io/{template_repo}": f"ghcr.io/{inputs.owner.lower()}/{inputs.name.lower()}",
+        template_repo: inputs.repo,
+        **description,
+        name: inputs.app,
+    }
+    pattern = re.compile("|".join(re.escape(key) for key in replacements))
+    return pattern.sub(lambda found: replacements[found.group(0)], text)
 
 
 def strip_template_only(text: str) -> str:
@@ -207,7 +219,8 @@ def plan(root: Path, manifest: dict[str, Any], inputs: Inputs, files: list[Path]
     if licence.exists():
         line = f"Copyright (c) {datetime.datetime.now(tz=datetime.UTC).year} {inputs.owner}"
         text = licence.read_text(encoding="utf-8")
-        if line not in text:
+        holders = [lt.split()[-1].lower() for lt in text.splitlines() if lt.startswith("Copyright (c)")]
+        if line not in text and inputs.owner.lower() not in holders:
             template_line = next(lt for lt in text.splitlines() if lt.startswith("Copyright (c)"))
             result.writes[Path("LICENSE")] = text.replace(template_line, f"{template_line}\n{line}", 1)
     for target, value in manifest["reset"].items():
@@ -242,20 +255,57 @@ def apply(root: Path, changes: Plan) -> None:
 
 
 def post_steps(root: Path) -> None:
+    # The post-steps import the project and its dependencies, so they never see a token.
+    env = {key: value for key, value in os.environ.items() if key not in ("GH_TOKEN", "GITHUB_TOKEN")}
     for command in (["uv", "run", "--locked", "python", "scripts/openapi.py", "export"], ["uv", "lock", "--check"]):
-        result = subprocess.run(command, cwd=root, check=False)
+        result = subprocess.run(command, cwd=root, env=env, check=False)
         if result.returncode != 0:
-            raise BootstrapError(f"post-step failed: {' '.join(command)}")
+            raise BootstrapError(f"post-step failed: {' '.join(command)}\n{RESTORE_HINT}")
+
+
+def own_names(inputs: Inputs) -> tuple[str, ...]:
+    """The new project's own names, which may contain the template's owner handle or name."""
+    return (
+        inputs.repo,
+        f"{inputs.owner.lower()}/{inputs.name.lower()}",
+        f"{inputs.owner.lower()}.github.io/{inputs.name}",
+        inputs.owner,
+        inputs.owner.lower(),
+        inputs.code_owner,
+        inputs.name,
+        inputs.app,
+    )
+
+
+def inside_own_name(line: str, start: int, end: int, names: tuple[str, ...]) -> bool:
+    """Whether line[start:end] lies inside an occurrence of one of the project's own names.
+
+    The owner `u-ways-e` covers the `u-ways` in `u-ways-e`, but a leftover `u-ways` elsewhere is still
+    reported; likewise the app `fastapi-app-template-demo` covers only itself.
+    """
+    for name in names:
+        at = line.find(name)
+        while at != -1:
+            if at <= start and end <= at + len(name):
+                return True
+            at = line.find(name, at + 1)
+    return False
 
 
 def leftovers(
-    root: Path, manifest: dict[str, Any], files: list[Path], contents: dict[Path, str] | None = None
+    root: Path,
+    manifest: dict[str, Any],
+    files: list[Path],
+    contents: dict[Path, str] | None = None,
+    inputs: Inputs | None = None,
 ) -> list[str]:
     """Every occurrence of the template name or owner handle that no allowed_leftovers entry accepts.
 
-    `contents` overrides what is on disk, so the contract tests can preview a bootstrap without writing.
+    `contents` overrides what is on disk, so a bootstrap can be checked before anything is written.
+    With `inputs`, the new project's own names are not reported, even when they contain the template's.
     """
     forbidden = re.compile(rf"{re.escape(manifest['template_name'])}|\b{re.escape(manifest['template_owner'])}\b")
+    own = own_names(inputs) if inputs else ()
     problems = []
     for path in files:
         try:
@@ -268,7 +318,7 @@ def leftovers(
             remaining = line
             for pattern in allowed:
                 remaining = pattern.sub("", remaining)
-            if forbidden.search(remaining):
+            if any(not inside_own_name(remaining, f.start(), f.end(), own) for f in forbidden.finditer(remaining)):
                 problems.append(f"{path}:{number}: {line.strip()}")
     return problems
 
@@ -346,11 +396,17 @@ def run(root: Path, argv: list[str]) -> int:
         return 0
     if shutil.which("uv") is None:
         raise BootstrapError("uv is required; run `just setup` or set up the CI toolchain")
+    # Scan the planned result first, so a leftover fails the bootstrap before any file changes.
+    remaining = [f for f in files if f not in changes.deletes and f not in REGENERATED]
+    problems = leftovers(root, manifest, remaining, contents=changes.writes, inputs=inputs)
+    if problems:
+        raise BootstrapError("template identity would be left behind:\n" + "\n".join(f"  {p}" for p in problems))
     apply(root, changes)
     post_steps(root)
-    problems = leftovers(root, manifest, tracked_files(root))
+    problems = leftovers(root, manifest, tracked_files(root), inputs=inputs)
     if problems:
-        raise BootstrapError("template identity left behind:\n" + "\n".join(f"  {p}" for p in problems))
+        listed = "\n".join(f"  {p}" for p in problems)
+        raise BootstrapError(f"template identity left behind by the post-steps:\n{listed}\n{RESTORE_HINT}")
     say(f"bootstrapped {inputs.repo} as {inputs.app}")
     if inputs.commit_to_github:
         commit_to_github(root, inputs)
