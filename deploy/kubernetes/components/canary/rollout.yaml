@@ -1,0 +1,43 @@
+# The production shape of the platform's golden-path type: 25% and an indefinite pause (promote by
+# hand), then 50% and 75% with 30 s pauses, with background analysis from the second step.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: fastapi-app-template
+  labels:
+    app.kubernetes.io/name: fastapi-app-template
+spec:
+  replicas: 4
+  revisionHistoryLimit: 3
+  # Explicit: kustomize's label transformer does not know a Rollout's selector.
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fastapi-app-template
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: fastapi-app-template
+    scaleDown: never
+  strategy:
+    canary:
+      steps:
+        - setWeight: 25
+        - pause: {}
+        - setWeight: 50
+        - pause:
+            duration: 30s
+        - setWeight: 75
+        - pause:
+            duration: 30s
+      analysis:
+        templates:
+          - templateName: success-rate
+        startingStep: 1
+        args:
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+          - name: namespace
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace

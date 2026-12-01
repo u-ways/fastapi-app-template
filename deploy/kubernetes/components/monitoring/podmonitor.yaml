@@ -1,0 +1,19 @@
+# Scrapes every pod of the app directly on its `http` port. The pod label rollouts-pod-template-hash is
+# copied onto every series, so canary analysis can tell the canary's series from the stable ones.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: fastapi-app-template
+  labels:
+    app.kubernetes.io/name: fastapi-app-template
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fastapi-app-template
+  podTargetLabels:
+    - rollouts-pod-template-hash
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s

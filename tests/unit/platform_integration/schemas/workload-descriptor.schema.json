@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "workload-descriptor.schema.json",
+  "title": "OpenChoreo workload descriptor (occ v1.3.3)",
+  "description": "Transcribed from the WorkloadDescriptor structs in internal/occ/resources/workload/converter.go at tag v1.3.3 of github.com/openchoreo/openchoreo. The upstream parser silently ignores unknown keys, so every object here sets additionalProperties to false: a typo such as `endpoint:` fails instead of vanishing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "metadata"],
+  "properties": {
+    "apiVersion": { "const": "openchoreo.dev/v1alpha1" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 }
+      }
+    },
+    "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
+    "dependencies": { "$ref": "#/$defs/dependencies" },
+    "configurations": { "$ref": "#/$defs/configurations" }
+  },
+  "$defs": {
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "port", "type"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string" },
+        "port": { "$ref": "#/$defs/port" },
+        "targetPort": { "$ref": "#/$defs/port" },
+        "type": { "type": "string", "minLength": 1 },
+        "basePath": { "type": "string" },
+        "schemaFile": { "type": "string", "minLength": 1 },
+        "context": { "type": "string" },
+        "visibility": {
+          "type": "array",
+          "items": { "enum": ["project", "namespace", "internal", "external"] }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoints": { "type": "array", "items": { "$ref": "#/$defs/connection" } },
+        "resources": { "type": "array", "items": { "$ref": "#/$defs/resourceDependency" } }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component", "name", "visibility", "envBindings"],
+      "properties": {
+        "project": { "type": "string" },
+        "component": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "visibility": { "type": "string", "minLength": 1 },
+        "envBindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "address": { "type": "string" },
+            "host": { "type": "string" },
+            "port": { "type": "string" },
+            "basePath": { "type": "string" }
+          }
+        }
+      }
+    },
+    "resourceDependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref"],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "envBindings": { "type": "object", "additionalProperties": { "type": "string" } },
+        "fileBindings": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "configurations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "env": { "type": "array", "items": { "$ref": "#/$defs/envVar" } },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/fileVar" } }
+      }
+    },
+    "envVar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "value": { "type": "string" },
+        "valueFrom": { "$ref": "#/$defs/valueSource" }
+      }
+    },
+    "fileVar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mountPath"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "mountPath": { "type": "string", "minLength": 1 },
+        "value": { "type": "string" },
+        "valueFrom": { "$ref": "#/$defs/valueSource" }
+      }
+    },
+    "valueSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secretKeyRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "key"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "key": { "type": "string", "minLength": 1 }
+          }
+        },
+        "path": { "type": "string" }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "argv": [
+    "team=payments",
+    "owners=alice"
+  ],
+  "error": "a second '*' rule on line 3"
+}

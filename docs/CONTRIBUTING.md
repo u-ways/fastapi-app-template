@@ -91,6 +91,12 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `publish-release tag` | delivery | creates the GitHub release |
 | `apply-rulesets` | repository | creates or updates the `Managed:` rulesets from `.github/rulesets/` |
 | `configure-repository` | repository | applies the repository settings, then the rulesets |
+| `check-manifests` | platform | renders the base, `+monitoring`, `+monitoring,canary` and a `namePrefix` overlay plus the Workload into `build/manifests/`, then runs kubeconform, `promtool` on the canary queries and `tests/manifests` (needs a container runtime and network) |
+| `publish-coverage` | platform | publishes the coverage record as the commit status `coverage` on the commit CI tested (CI only, needs `GH_TOKEN`, `GITHUB_REPOSITORY` and `EXPECTED_SHA`) |
+| `render-manifests *args` | platform | prints the Kubernetes manifests for a release: the base plus `components=`, the image `<repository>:<sha>` and the `commit-sha` annotation (`sha=` required, `repository=`) |
+| `render-workload *args` | platform | prints the OpenChoreo Workload that `workload.yaml` converts to, with the pinned `occ` and offline (`image=`, default the `HEAD` image) |
+| `report-coverage *args` | platform | writes `build/reports/coverage-record.json` for a commit (`sha=`, default `HEAD`) and prints `recorded=true` |
+| `set-owner *args` | platform | sets the owning team in `catalog-info.yaml` and the owners of the `*` rule in `.github/CODEOWNERS` (`team=`, `owners=`) |
 
 <!-- >>> template-only -->
 Template-only recipes, removed by the bootstrap:
@@ -124,9 +130,11 @@ They warn in the last two cases.
 | Unit | `just test-app` | in-process behaviour through `TestClient`, with respx stubs and in-memory telemetry exporters; repository contract tests; branch coverage gate of 85% |
 | Integration | `just test-integration-app` | black-box HTTP and log tests against `python -m app` with a containerised stub OIDC provider and a stub OTLP receiver: health, authentication, wide events, trace propagation, OTLP export, OpenAPI serving, listening address and graceful shutdown |
 | Image | `just build-image test-image` | the integration tier against a hardened container of the image (read-only, no capabilities), plus image-only tests: user 65534, labels, no build tools or `.env`, health check, and exit 0 on `docker stop` as PID 1 and under `--init` |
+| Manifests | `just check-manifests` | the kustomize renders of the base and its components and the OpenChoreo Workload, with pinned tools in hardened containers: kubeconform (strict, pinned schemas), `promtool test rules` on the canary analysis queries and `tests/manifests` on the renders; needs a container runtime and network access |
 
-CI runs all three: `Validate` runs `just check`, and `Build` runs the integration tier, then builds
-the image and runs the image tier against it.
+CI runs all four: `Validate` runs `just check`, records the unit coverage for the `Coverage` job (which
+publishes it as the commit status `coverage`) and runs `just check-manifests`, and `Build` runs the
+integration tier, then builds the image and runs the image tier against it.
 
 Tests are named `test_should_<behaviour>`, use given/when/then comments where the steps are not
 obvious, and give every assert a message.

@@ -25,7 +25,11 @@ which the bootstrap also removes.
 | `src/app/` | the service: settings, app factory, health, auth, telemetry, metrics, logs, demo routes |
 | `tests/unit/` | in-process tests and repository contract tests (coverage gate 85%) |
 | `tests/integration/` | black-box tests against a process or the image |
-| `scripts/` | small maintenance scripts called by recipes |
+| `tests/manifests/` | tests on the rendered manifests, run by `just check-manifests` |
+| `scripts/` | small maintenance scripts called by recipes; `scripts/platform_integration/` holds the platform recipes |
+| `deploy/kubernetes/` | the kustomize base and the opt-in `monitoring` and `canary` components |
+| `workload.yaml` | the OpenChoreo workload descriptor (`docs/PLATFORM.md`) |
+| `catalog-info.yaml` | the Backstage catalogue entity naming the owning team |
 | `docs/` | guides and ADRs (`docs/adr/`) |
 | `.github/` | workflows, the toolchain action, rulesets as code, community files |
 
@@ -43,7 +47,9 @@ which the bootstrap also removes.
 
 1. `just check-format`
 2. `just check`
-3. `just build-image test-image`
+3. `just check-manifests`, when `workload.yaml`, `deploy/kubernetes/`, `tests/manifests/` or the tool
+   pins in the justfile change
+4. `just build-image test-image`
 
 ___
 

@@ -1,0 +1,16 @@
+# Catalogue entity read by osp and stand-alone Backstage.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: orders-api
+  annotations:
+    github.com/project-slug: example-org/orders-api
+    backstage.io/techdocs-ref: "dir:."
+  links:
+    - url: https://orders.example.org
+      title: Orders  # the public site
+spec:
+  type: service
+  lifecycle: production
+  owner: "group:default/checkout-2"  # set by osp
+  system: 'commerce'

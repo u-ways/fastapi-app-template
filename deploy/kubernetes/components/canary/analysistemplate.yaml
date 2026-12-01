@@ -1,0 +1,47 @@
+# The canary analysis: the repository's only copy of these queries (documents link here). Both metrics
+# equal the platform's ClusterAnalysisTemplate `success-rate`; the Prometheus address is an argument.
+#
+# canary-scraped: counts the canary's targets whose `up` is 1, so a canary Prometheus cannot scrape
+#   (metrics off, PodMonitor not selected, wrong port) is aborted instead of passing.
+# success-rate: 1 minus the canary's 5xx share of requests. `> 0) or vector(1)` turns an idle canary's
+#   0/0 into 0/1, and `or vector(0)` covers "no error series yet", so an idle canary scores 1, not NaN.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: success-rate
+spec:
+  args:
+    - name: namespace
+    - name: canary-hash
+    - name: requests-metric
+      value: http_requests_total
+    - name: error-filter
+      value: 'status=~"5.."'
+    # The Service the Prometheus Operator creates in the `monitoring` namespace; override it per cluster.
+    - name: prometheus-address
+      value: http://prometheus-operated.monitoring.svc.cluster.local:9090
+  metrics:
+    - name: canary-scraped
+      initialDelay: 60s
+      interval: 30s
+      failureLimit: 1
+      successCondition: result[0] >= 1
+      provider:
+        prometheus:
+          address: "{{args.prometheus-address}}"
+          query: |
+            count(up{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}"} == 1) or vector(0)
+    - name: success-rate
+      initialDelay: 60s
+      interval: 30s
+      failureLimit: 1
+      successCondition: result[0] >= 0.95
+      provider:
+        prometheus:
+          address: "{{args.prometheus-address}}"
+          query: |
+            1 - (
+              (sum(rate({{args.requests-metric}}{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",{{args.error-filter}}}[1m])) or vector(0))
+              /
+              ((sum(rate({{args.requests-metric}}{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])) > 0) or vector(1))
+            )

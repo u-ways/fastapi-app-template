@@ -12,6 +12,19 @@ uvr := "uv run --locked"
 # docker, or podman when docker is missing; CONTAINER_RUNTIME overrides both.
 runtime := env("CONTAINER_RUNTIME", `command -v docker >/dev/null 2>&1 && echo docker || echo podman`)
 
+# Tool images for the platform recipes, pinned by tag and digest (verified 2026-12-01). Bump deliberately
+# and re-run `just check-manifests`: occ must match the platform's OpenChoreo release (docs/PLATFORM.md).
+kustomize_image := "registry.k8s.io/kustomize/kustomize:v5.8.3@sha256:429eda4a1c76a7de458d0c4ca3ded9b5d764899ff6bdaeccc1d98b1b6ee873e4"
+kubeconform_image := "ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e"
+occ_image := "ghcr.io/openchoreo/openchoreo-cli:v1.3.3@sha256:998b3c763ceeb982b1e4ce0773ea4a37bfb7ce69dc7a7eab022ce07c30aff9a1"
+promtool_image := "quay.io/prometheus/prometheus:v3.15.1@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2"
+# Schemas for kubeconform, pinned to commits: Kubernetes, and the CRD catalogue (Argo Rollouts, Prometheus Operator).
+k8s_schema_version := "1.34.12"
+k8s_schema_url := "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/e62c03bd5a52fd34ff6ac28d083e2a300e0ae7c1/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json"
+crd_schema_url := "https://raw.githubusercontent.com/datreeio/CRDs-catalog/b50f3fbc45169a14b6d2d3f767b32fd96ef4a3fa/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+# The pins and the container runtime, as the environment of scripts/platform_integration.
+platform_tools := "CONTAINER_RUNTIME=" + quote(runtime) + " KUSTOMIZE_IMAGE=" + quote(kustomize_image) + " KUBECONFORM_IMAGE=" + quote(kubeconform_image) + " OCC_IMAGE=" + quote(occ_image) + " PROMTOOL_IMAGE=" + quote(promtool_image) + " K8S_SCHEMA_VERSION=" + quote(k8s_schema_version) + " K8S_SCHEMA_URL=" + quote(k8s_schema_url) + " CRD_SCHEMA_URL=" + quote(crd_schema_url)
+
 # List the recipes.
 default:
     @just --list
@@ -329,6 +342,40 @@ apply-rulesets:
 [group('repository')]
 configure-repository:
     scripts/configure-repository.sh
+
+# Print the OpenChoreo Workload that workload.yaml converts to (pinned occ, offline): just render-workload [image=<ref>].
+[group('platform')]
+[positional-arguments]
+render-workload *args:
+    @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render workload "$@"
+
+# Render every manifest combination and the Workload into build/manifests/, then kubeconform, promtool and tests/manifests (needs a container runtime and network).
+[group('platform')]
+check-manifests:
+    @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render check
+
+# Print the Kubernetes manifests for a release: just render-manifests sha=<40-hex sha> [components=monitoring,canary] [repository=<image repository>].
+[group('platform')]
+[positional-arguments]
+render-manifests *args:
+    @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render manifests "$@"
+
+# Set the owning team and the default code owners: just set-owner team=<team> owners="<login> [<login> ...]".
+[group('platform')]
+[positional-arguments]
+set-owner *args:
+    {{uvr}} python -m scripts.platform_integration.ownership "$@"
+
+# Write build/reports/coverage-record.json for a commit from the unit coverage, and print `recorded=true` (for $GITHUB_OUTPUT).
+[group('platform')]
+[positional-arguments]
+report-coverage *args:
+    @{{uvr}} python -m scripts.platform_integration.coverage_status report "$@"
+
+# Publish the coverage record as the commit status `coverage` (CI only; standard library; needs GH_TOKEN, GITHUB_REPOSITORY, EXPECTED_SHA).
+[group('platform')]
+publish-coverage:
+    python3 -I scripts/platform_integration/coverage_status.py publish
 
 # >>> template-only
 # Bootstrap this template in place: just bootstrap-template name=<repo> owner=<owner> description=<text> code-owner=<login>.

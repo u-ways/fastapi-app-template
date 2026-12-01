@@ -96,22 +96,25 @@ changing their stated behaviour.
   `.github/workflows/CI.yml` (coverage record and manifest checks in `Validate`, a new `Coverage` job
   that alone holds `statuses: write`), `.github/CODEOWNERS` (one explanatory comment), the bootstrap
   manifest (new files added), `README.md` and `.github/template/README.md.tmpl` (link to
-  `docs/PLATFORM.md`), `docs/OBSERVABILITY.md` (its note on the canary analysis now links the
-  AnalysisTemplate), `docs/CONTRIBUTING.md` (recipe table rows), `docs/adr/README.md` (index rows),
+  `docs/PLATFORM.md`, `tests/manifests/` in the project structure), `docs/OBSERVABILITY.md` (its note
+  on the canary analysis now links the AnalysisTemplate), `docs/CONTRIBUTING.md` (recipe table rows,
+  the manifests tier), `AGENTS.md` (inventory and validation order), `docs/TEMPLATE.md` and
+  `docs/adr/README.md` (new ADRs start at `011`; index rows),
   `.github/actions/setup-env/action.yml` (an `install-uv` input, so a job can install only `just`),
-  `pyproject.toml` (dev dependencies `ruamel.yaml` 0.19.1 and `jsonschema` 4.26.0; `precision = 2`
-  for coverage).
+  `pyproject.toml` (dev dependencies `ruamel.yaml` 0.19.1, `jsonschema` 4.26.0 and its type stubs
+  `types-jsonschema` 4.26.0.20261006 for mypy's strict mode; `precision = 2` for coverage).
 - No new runtime dependency. Tool images pinned by tag and digest: kustomize v5.8.3, kubeconform
   v0.8.0, OpenChoreo CLI v1.3.3, Prometheus v3.15.1 from `quay.io` (for `promtool`).
   `just check-manifests` needs a container runtime and network access to the pinned schemas;
   `just check` does not.
 - Cross-repository: oss-platform must read the contract in `design.md` D11. One row stays blocking:
-  the long-term owner of `OIDC_ISSUER` and `OIDC_JWKS_URL` (interim: `osp`). Three platform-side
-  mismatches are recorded there: `osp` still sets a `port` parameter that the golden-path type no
-  longer declares; the type sets no readiness timeout, which a service with dependency checks
-  needs; and `add-capstone-demo`'s identity fallbacks edit `workload.yaml` in ways the descriptor
-  checks reject. Task 1.3 confirms each row against the merged oss-platform specs and opens an
-  issue only where a mismatch remains.
+  the long-term owner of `OIDC_ISSUER` and `OIDC_JWKS_URL` (interim: `osp`). Task 1.3 confirmed every
+  row against the merged oss-platform specs; the earlier `port` parameter mismatch is gone, and three
+  platform-side mismatches remain: the golden-path type sets no readiness timeout, which a service
+  with dependency checks needs (M1); `add-capstone-demo`'s identity fallbacks edit `workload.yaml` in
+  ways the descriptor checks reject (M2); and the type's external route forwards the anonymous
+  `/metrics` (M3, found in review). This build may not write to other repositories, so their issue
+  texts are in the implementation pull request, and the Workflow follow-up in `tasks.md` files them.
 - Order: `osp`'s bootstrap wait reads `catalog-info.yaml`, so this change must be merged before
   oss-platform `add-osp-cli` creates its smoke repository or runs its live checks.
 

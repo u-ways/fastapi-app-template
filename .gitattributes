@@ -2,3 +2,5 @@
 *.png binary
 uv.lock linguist-generated=true
 docs/api/openapi.json linguist-generated=true
+# Ownership test vectors keep their Windows line endings byte for byte.
+tests/unit/platform_integration/fixtures/ownership/preserve-formatting/*/CODEOWNERS -text

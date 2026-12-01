@@ -1,2 +1,3 @@
-# The default owner of every file. Team ownership is set by the platform tooling later.
+# The default owner of every file. `osp app owner set` and `just set-owner team=<team> owners="<logins>"`
+# rewrite the owners of this first `*` rule (see docs/PLATFORM.md), so keep it the first rule.
 * @u-ways

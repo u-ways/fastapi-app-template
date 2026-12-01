@@ -28,7 +28,11 @@ just undeploy-app           # stop the local stack
 src/app/           the service: settings, app factory, health, auth, telemetry, metrics, demo routes
 tests/unit/        in-process tests and repository contract tests (coverage gate 85%)
 tests/integration/ black-box tests against a process or the image
+tests/manifests/   tests on the rendered Kubernetes manifests and Workload (just check-manifests)
 scripts/           small scripts the recipes call
+deploy/kubernetes/ kustomize base plus the monitoring and canary components (docs/PLATFORM.md)
+workload.yaml      the OpenChoreo workload descriptor
+catalog-info.yaml  the catalogue entity and its owning team
 docs/              guides, ADRs and the committed OpenAPI document
 .github/           workflows, the toolchain action, rulesets and community files
 ```
@@ -45,6 +49,7 @@ docs/              guides, ADRs and the committed OpenAPI document
 | [OPENAPI.md](docs/OPENAPI.md) | the committed API document and Pages |
 | [IMAGE.md](docs/IMAGE.md) | the container image and the local stack |
 | [RELEASING.md](docs/RELEASING.md) | versions, tags and releases |
+| [PLATFORM.md](docs/PLATFORM.md) | the platform contract: OpenChoreo, ownership, Kubernetes manifests, coverage evidence and canary drills |
 | [adr/](docs/adr/README.md) | architecture decision records |
 | [api/openapi.json](docs/api/openapi.json) | the OpenAPI document |
 

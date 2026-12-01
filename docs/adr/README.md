@@ -13,6 +13,9 @@
 | [003](003-require-jwt-bearer-authentication.md) | Require JWT bearer authentication by default | Accepted |
 | [004](004-export-telemetry-over-otlp-and-expose-prometheus-metrics.md) | Export telemetry over OTLP and expose Prometheus metrics | Accepted |
 | [005](005-build-the-image-once-and-promote-it.md) | Build the image once and promote it | Accepted |
+| [008](008-openchoreo-workload-descriptor-only.md) | Carry only the OpenChoreo workload descriptor | Accepted |
+| [009](009-kustomize-base-with-canary-component.md) | Deploy with a kustomize base and an opt-in canary component | Accepted |
+| [010](010-coverage-evidence-as-commit-status.md) | Publish coverage evidence as a commit status keyed by the full SHA | Accepted |
 
 <!-- >>> template-only -->
 Template-only ADRs:
@@ -30,7 +33,7 @@ Template-only ADRs:
 ## Writing an ADR
 
 - Copy the shape of an existing ADR into `docs/adr/NNN-kebab-title.md`, with the next free number.
-- The heading is `# ADR NNN: <the decision as an imperative>`, for example `# ADR 008: Store orders in
+- The heading is `# ADR NNN: <the decision as an imperative>`, for example `# ADR 011: Store orders in
   PostgreSQL`.
 - The header is a table of Status, Date, Owner, Deciders and Ticket.
 - The sections are, in order: Problem Statement, Decision, Reasons (with a table of the alternatives

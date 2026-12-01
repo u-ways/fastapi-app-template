@@ -1,4 +1,4 @@
-# Spec Delta: platform-integration
+# platform-integration Specification
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Defines the contract between a generated service and the platform that hosts it:
 workload descriptor, ownership records, release identity and coverage evidence, the canary analysis
 signal and portable Kubernetes manifests that meet the platform's admission rules.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: OpenChoreo workload descriptor
 
@@ -28,9 +28,10 @@ visibility, so the pinned OpenChoreo CLI turns it into a Workload resource for a
 ### Requirement: Environment-independent descriptor configuration
 
 The descriptor's `configurations.env` SHALL hold only values that are the same in every
-environment. A literal value MUST NOT contain a URL scheme (match `^[a-z][a-z0-9+.-]*://`) or be a
-dotted host name with a port (match `^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+:[0-9]{1,5}$`), and variables
-whose names end in `_TOKEN`, `_PASSWORD` or `_SECRET` MUST use `valueFrom.secretKeyRef`.
+environment. A literal value MUST NOT contain a URL scheme (match
+`^[a-z][a-z0-9+.-]*://`) or be a dotted host name with a port (match
+`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+:[0-9]{1,5}$`), and variables whose names end in `_TOKEN`,
+`_PASSWORD` or `_SECRET` MUST use `valueFrom.secretKeyRef` and MUST NOT have a literal `value`.
 
 #### Scenario: URL in the descriptor
 
@@ -44,8 +45,24 @@ whose names end in `_TOKEN`, `_PASSWORD` or `_SECRET` MUST use `valueFrom.secret
 
 #### Scenario: Secret given as a literal
 
-- **WHEN** `DB_PASSWORD` is given a literal value in `workload.yaml`
+- **WHEN** `DB_PASSWORD` is given a literal value in `workload.yaml`, alone or next to a `valueFrom`
 - **THEN** `just check` fails and names the variable and asks for `secretKeyRef`
+
+#### Scenario: Secret from another source
+
+- **WHEN** `DB_PASSWORD` has a `valueFrom` that is empty or names only a `path`
+- **THEN** `just check` fails and names the variable and asks for `secretKeyRef`
+
+### Requirement: Each descriptor variable declared once
+
+The descriptor's `configurations.env` SHALL declare each variable at most once, because the
+converter keeps every entry and Kubernetes applies the last, which the descriptor checks would not
+see.
+
+#### Scenario: Variable declared twice
+
+- **WHEN** `workload.yaml` declares `FAULT_EVERY` with `"0"` and again with `"2"`
+- **THEN** `just check` fails with `workload.yaml: FAULT_EVERY is declared 2 times; declare each variable once`
 
 ### Requirement: Delivery switches declared in the descriptor
 
@@ -306,6 +323,23 @@ job SHALL hold `statuses: write`, and it SHALL install no third-party Python pac
 - **WHEN** CI runs for a pull request whose head repository differs from the base repository
 - **THEN** no status is published and the workflow does not fail for that reason
 
+### Requirement: Coverage status bound to the tested commit
+
+The record is written by a job that runs the tests and their dependencies, so the publishing job
+SHALL take only the coverage figure from it: it SHALL publish on the commit and repository its own
+run tested, read the minimum from the checked-out `pyproject.toml`, and refuse a record that names
+another commit or repository or whose figures are not finite numbers from 0 to 100.
+
+#### Scenario: Record names another commit
+
+- **WHEN** the `coverage-record.json` that reaches the publishing job names a commit or repository other than the one the run tested, or holds `Infinity`
+- **THEN** no status is published and the publishing job fails, naming the mismatch
+
+#### Scenario: Lowered minimum in the record
+
+- **WHEN** the record says `"minimum": 0` with coverage 72.10 while `pyproject.toml` has `fail_under = 85`
+- **THEN** the published status is `failure` with description `coverage=72.10% minimum=85%`
+
 ### Requirement: Manifests meet the platform admission rules
 
 Every pod template in the Kubernetes manifests SHALL set `runAsNonRoot: true`, `runAsUser` and
@@ -518,12 +552,18 @@ filesystem, all capabilities dropped and no privilege escalation. The kustomize,
 
 `docs/PLATFORM.md` SHALL describe the contract: port, probe paths, the environment variables the
 platform supplies or may override, metric names and labels, the fault switch and drill traffic, the
-coverage status and artefact, the ownership files, which ownership record is authoritative, and the
-recipes. Every `just` recipe it names SHALL exist.
+coverage status and artefact and which statuses a reader may trust, the ownership files, which
+ownership record is authoritative, that `/metrics` is anonymous on the external endpoint, and the
+recipes. Every `just` recipe it names, inline or as a command in a fenced code block, SHALL exist.
 
 #### Scenario: Documentation names a missing recipe
 
 - **WHEN** `docs/PLATFORM.md` mentions `just render-manifests` but the recipe is renamed
+- **THEN** `just check` fails and names the missing recipe
+
+#### Scenario: Missing recipe in a code block
+
+- **WHEN** a fenced code block in `docs/PLATFORM.md` runs `just validate-manifests`, which the justfile lacks
 - **THEN** `just check` fails and names the missing recipe
 
 ### Requirement: Plain-cluster prerequisites documented
