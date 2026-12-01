@@ -206,6 +206,30 @@ patches:
 
 ## Release evidence
 
+A release is identified by the full 40-character commit SHA, everywhere:
+
+- the image tag: `Publish` pushes `ghcr.io/<owner>/<repo>:<sha>` (and the moving
+  `:<.project-version>`), and `org.opencontainers.image.revision` is the same SHA;
+- the `commit-sha` annotation the platform's policies read: `deployment/rollout-service` stamps it
+  from the image tag, and `just render-manifests` from its `sha=`; a shorter SHA is refused;
+- the running service: `GET /health` (anonymous) answers with `version` (from `.project-version`, the
+  version source a release commit bumps) and `metadata.buildSha` (the full SHA).
+
+Coverage is published per commit, keyed by the same SHA, for the platform's coverage policy:
+
+| Read path | Where | Access | Lifetime |
+|---|---|---|---|
+| Commit status | `GET /repos/<owner>/<repo>/commits/<sha>/statuses`: the newest entry with `context` `coverage`; its description reads `coverage=87.42% minimum=85%` | anonymous | permanent |
+| CI artefact | `test-reports` of the `CI.yml` run for the SHA: `coverage-record.json` (`schemaVersion` 1, with `repository`, `commit`, `coverage`, `minimum` and `generatedAt`) next to coverage.py's `coverage.json` | a token (`gh run download`) | 90 days |
+
+The figure is coverage.py's total for the `app` package over statements and branches (not line
+coverage), at two decimals: the same rounding the gate uses, so the record and `just check` never
+disagree. The status is `success` when the figure meets the template's gate of 85% and `failure`
+otherwise; the platform applies its own minimum (80%) to the same figure. CI writes the record in
+`Validate` (`just report-coverage`), even when the gate fails, and the separate `Coverage` job publishes
+it (`just publish-coverage`). Pull requests from forks and merge groups publish nothing, and a pull
+request whose token cannot write statuses (Dependabot) only warns.
+
 ## Canary drills
 
 ## Upgrading tool pins
