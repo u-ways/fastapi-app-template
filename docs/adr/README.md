@@ -14,6 +14,7 @@
 | [004](004-export-telemetry-over-otlp-and-expose-prometheus-metrics.md) | Export telemetry over OTLP and expose Prometheus metrics | Accepted |
 | [005](005-build-the-image-once-and-promote-it.md) | Build the image once and promote it | Accepted |
 | [008](008-openchoreo-workload-descriptor-only.md) | Carry only the OpenChoreo workload descriptor | Accepted |
+| [009](009-kustomize-base-with-canary-component.md) | Deploy with a kustomize base and an opt-in canary component | Accepted |
 
 <!-- >>> template-only -->
 Template-only ADRs:
