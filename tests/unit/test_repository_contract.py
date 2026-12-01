@@ -642,7 +642,7 @@ def test_should_install_just_from_a_checksum_verified_archive(tmp_path: Path) ->
     # A tampered archive fails the step before anything is extracted.
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for tool in ("bash", "mkdir", "cut", "tar", "rm", "sha256sum", "cat"):
+    for tool in ("bash", "mkdir", "cut", "tar", "rm", "sha256sum", "shasum", "cat"):
         found = shutil.which(tool)
         if found:
             (bin_dir / tool).symlink_to(found)
