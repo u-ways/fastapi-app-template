@@ -20,7 +20,9 @@ def unmatched(files: list[Path], patterns: list[str]) -> list[str]:
 
 
 def platform_files() -> list[Path]:
-    return [Path(name) for name in PLATFORM_FILES]
+    """The descriptor, the catalogue entity and every file under deploy/kubernetes/."""
+    manifests = sorted(p.relative_to(ROOT) for p in (ROOT / "deploy" / "kubernetes").rglob("*") if p.is_file())
+    return [Path(name) for name in PLATFORM_FILES] + manifests
 
 
 def test_should_rename_every_platform_file() -> None:
@@ -28,6 +30,17 @@ def test_should_rename_every_platform_file() -> None:
     patterns = json.loads(MANIFEST.read_text())["replace_in"]
     missing = unmatched(platform_files(), patterns)
     assert missing == [], f"add these files to replace_in in {MANIFEST.relative_to(ROOT)}: {missing}"
+
+
+def test_should_cover_the_kubernetes_manifests() -> None:
+    files = platform_files()
+    assert Path("deploy/kubernetes/base/deployment.yaml") in files, "the manifests are part of the platform files"
+
+
+def test_should_name_a_nested_manifest_a_shallow_glob_misses() -> None:
+    # bootstrap.matches() lets `*` match one directory level only, so `deploy/kubernetes/**` misses base/.
+    missed = unmatched([Path("deploy/kubernetes/base/deployment.yaml")], ["deploy/kubernetes/**"])
+    assert missed == ["deploy/kubernetes/base/deployment.yaml"], "a shallow glob is reported"
 
 
 def test_should_name_a_platform_file_the_globs_miss() -> None:

@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fastapi-app-template
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fastapi-app-template
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fastapi-app-template
+    spec:
+      serviceAccountName: fastapi-app-template
+      automountServiceAccountToken: false
+      # Above SHUTDOWN_GRACE_SECONDS (15), so in-flight requests finish before the pod is killed.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          # A logical name; `just render-manifests` sets the image to <repository>:<full commit SHA>.
+          image: app-image
+          ports:
+            - name: http
+              containerPort: 8080
+          # OIDC_ISSUER, OIDC_AUDIENCE and OIDC_JWKS_URL come from the ConfigMap; without them the
+          # service refuses to start, as it must when authentication is on.
+          envFrom:
+            - configMapRef:
+                name: fastapi-app-template-config
+                optional: true
+            - secretRef:
+                name: fastapi-app-template-secrets
+                optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /health/liveness
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health/liveness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # /health can take about 2 s while a dependency check is slow, so the timeout is 3 s.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3

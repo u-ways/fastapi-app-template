@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from tests.support.platform import DESCRIPTOR, env_value, load_yaml
+from tests.support.platform import DESCRIPTOR, env_value, load_documents, load_yaml
 from tests.support.repository import ROOT
 
 
@@ -17,7 +17,20 @@ def declarations(root: Path = ROOT, descriptor: Any = None) -> dict[str, Any]:
         "catalog-info.yaml metadata.name": load_yaml(root / "catalog-info.yaml")["metadata"]["name"],
         f"{DESCRIPTOR} metadata.name": (descriptor.get("metadata") or {}).get("name"),
         f"{DESCRIPTOR} OIDC_AUDIENCE": env_value(descriptor, "OIDC_AUDIENCE"),
+        **base_names(root),
     }
+
+
+def base_names(root: Path = ROOT) -> dict[str, Any]:
+    """The names of the base's ServiceAccount, Deployment and Service, and the pod's service account."""
+    found: dict[str, Any] = {}
+    for name in ("serviceaccount", "deployment", "service"):
+        for document in load_documents(root / "deploy" / "kubernetes" / "base" / f"{name}.yaml"):
+            found[f"deploy/kubernetes/base {document['kind']} name"] = document["metadata"]["name"]
+            if document["kind"] == "Deployment":
+                pod = document["spec"]["template"]["spec"]
+                found["deploy/kubernetes/base Deployment serviceAccountName"] = pod["serviceAccountName"]
+    return found
 
 
 def name_problems(found: dict[str, Any]) -> list[str]:

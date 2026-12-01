@@ -1,0 +1,12 @@
+# The plain Kubernetes base: a ServiceAccount, a Deployment and a ClusterIP Service, with no namespace.
+# Render it with `just render-manifests sha=<40-hex sha>`; see docs/PLATFORM.md ("Plain Kubernetes").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: fastapi-app-template
+    includeSelectors: true
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml

@@ -184,3 +184,82 @@ def codeowners_problems(text: str, where: str = ".github/CODEOWNERS") -> list[st
         if not (owner.startswith("@") and OWNER.match(owner[1:]))
     ]
     return problems
+
+
+MANIFESTS = ROOT / "deploy" / "kubernetes"
+WORKLOAD_KINDS = ("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "Rollout")
+EXPECTED_PROBES = {
+    "livenessProbe": "/health/liveness",
+    "readinessProbe": "/health",
+    "startupProbe": "/health/liveness",
+}
+
+
+def manifest_documents(root: Path = ROOT) -> list[tuple[Path, dict[str, Any]]]:
+    """Every Kubernetes object under deploy/kubernetes/ (kustomize's own files excluded), with its file."""
+    found = []
+    for path in sorted((root / "deploy" / "kubernetes").rglob("*.yaml")):
+        for document in load_documents(path):
+            if not str(document.get("apiVersion", "")).startswith("kustomize.config.k8s.io/"):
+                found.append((path.relative_to(root), document))
+    return found
+
+
+def pod_templates(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """The pod spec of a workload: a Pod's spec, or `spec.template.spec` (Rollouts with workloadRef have none)."""
+    if document.get("kind") == "Pod":
+        return [document.get("spec") or {}]
+    if document.get("kind") in WORKLOAD_KINDS:
+        template = (document.get("spec") or {}).get("template")
+        if isinstance(template, dict):
+            return [template.get("spec") or {}]
+    return []
+
+
+def _resource(document: dict[str, Any]) -> str:
+    return f"{document.get('kind')}/{(document.get('metadata') or {}).get('name')}"
+
+
+def admission_problems(path: Path, document: dict[str, Any]) -> list[str]:
+    """The platform's admission rules (restricted pod profile, requests and limits) for one object."""
+    where = f"{path}: {_resource(document)}"
+    problems = []
+    for pod in pod_templates(document):
+        security = pod.get("securityContext") or {}
+        expected_pod = {"runAsNonRoot": True, "runAsUser": 65534, "runAsGroup": 65534}
+        for field, value in expected_pod.items():
+            if security.get(field) != value:
+                problems.append(f"{where}: pod securityContext.{field} must be {value}")
+        if (security.get("seccompProfile") or {}).get("type") != "RuntimeDefault":
+            problems.append(f"{where}: pod securityContext.seccompProfile.type must be RuntimeDefault")
+        if pod.get("automountServiceAccountToken") is not False:
+            problems.append(f"{where}: pod automountServiceAccountToken must be false")
+        for container in (pod.get("initContainers") or []) + (pod.get("containers") or []):
+            at = f"{where} container {container.get('name')}"
+            context = container.get("securityContext") or {}
+            for field, value in (("allowPrivilegeEscalation", False), ("privileged", False)):
+                if context.get(field) is not value:
+                    problems.append(f"{at}: securityContext.{field} must be {str(value).lower()}")
+            if context.get("readOnlyRootFilesystem") is not True:
+                problems.append(f"{at}: securityContext.readOnlyRootFilesystem must be true")
+            if "ALL" not in ((context.get("capabilities") or {}).get("drop") or []):
+                problems.append(f"{at}: securityContext.capabilities.drop must include ALL")
+            resources = container.get("resources") or {}
+            for kind in ("requests", "limits"):
+                for name in ("cpu", "memory"):
+                    if not (resources.get(kind) or {}).get(name):
+                        problems.append(f"{at}: resources.{kind}.{name} is missing")
+    return problems
+
+
+def probe_problems(path: Path, document: dict[str, Any]) -> list[str]:
+    """Liveness and start-up on /health/liveness, readiness on /health, all HTTP on port `http`."""
+    problems = []
+    for pod in pod_templates(document):
+        for container in pod.get("containers") or []:
+            at = f"{path}: {_resource(document)} container {container.get('name')}"
+            for probe, expected in EXPECTED_PROBES.items():
+                get = (container.get(probe) or {}).get("httpGet") or {}
+                if get.get("path") != expected or get.get("port") != "http":
+                    problems.append(f"{at}: {probe} must be an httpGet of {expected} on port http")
+    return problems

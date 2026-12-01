@@ -19,7 +19,8 @@
     ".github/PULL_REQUEST_TEMPLATE.md",
     ".vscode/*.json",
     "catalog-info.yaml",
-    "workload.yaml"
+    "workload.yaml",
+    "deploy/kubernetes/**/*.yaml"
   ],
   "render": {
     "README.md": ".github/template/README.md.tmpl"
