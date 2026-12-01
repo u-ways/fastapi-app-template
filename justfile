@@ -111,6 +111,12 @@ test-app:
     mkdir -p build/reports
     {{uvr}} pytest tests/unit --cov=app --cov-branch --cov-report=term-missing --cov-report=xml:build/reports/coverage.xml --cov-report=json:build/reports/coverage.json --junitxml=build/reports/junit-unit.xml
 
+# Run the integration tier against the service as a host process (needs docker or podman).
+[group('application')]
+test-integration-app:
+    mkdir -p build/reports
+    {{uvr}} pytest tests/integration --target=process --junitxml=build/reports/junit-integration.xml
+
 # Write the OpenAPI document generated from the code to docs/api/openapi.json.
 [group('application')]
 export-openapi:

@@ -67,6 +67,7 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `build-app` | application | builds the wheel into `build/dist/` |
 | `run-app` | application | runs the service from source with reload on `127.0.0.1:8080` |
 | `test-app` | application | runs the unit tier with coverage and writes `build/reports/` |
+| `test-integration-app` | application | runs the integration tier against the service as a host process |
 | `export-openapi` | application | writes `docs/api/openapi.json` from the code |
 | `check-openapi` | application | fails with a diff when `docs/api/openapi.json` is out of date |
 | `build-docs` | application | builds the static API reference into `build/site/` |
@@ -92,6 +93,7 @@ They warn in the last two cases.
 | Tier | Command | What it proves |
 |---|---|---|
 | Unit | `just test-app` | in-process behaviour through `TestClient`, with respx stubs and in-memory telemetry exporters; repository contract tests; branch coverage gate of 85% |
+| Integration | `just test-integration-app` | black-box HTTP and log tests against `python -m app` with a containerised stub OIDC provider and a stub OTLP receiver: health, authentication, wide events, trace propagation, OTLP export, OpenAPI serving, listening address and graceful shutdown |
 
 Tests are named `test_should_<behaviour>`, use given/when/then comments where the steps are not
 obvious, and give every assert a message.

@@ -1,0 +1,12 @@
+# Local stack for development and the integration tier. Every port binds to 127.0.0.1 only.
+name: fastapi-app-template
+
+services:
+  oidc:
+    # Stub OpenID Connect provider (MIT): https://github.com/navikt/mock-oauth2-server
+    image: ghcr.io/navikt/mock-oauth2-server:7.0.2@sha256:95966a61e512c003daa3c884623665c2bbf04f46f85ce97d7ee659384d804202
+    restart: unless-stopped
+    environment:
+      JSON_CONFIG: '{"interactiveLogin": false}'
+    ports:
+      - "127.0.0.1:${OIDC_PORT:-8085}:8080"
