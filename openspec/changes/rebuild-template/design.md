@@ -1167,7 +1167,7 @@ Contract tests check the cross-file agreements that are marked.
 | pyyaml / types-pyyaml / shellcheck-py | 6.0.4 / 6.0.12.20261122 / 0.11.0.1 | `pyproject.toml` (dev group) |
 | mock-oauth2-server | 7.0.2 `@sha256:9596…4202` | `compose.yaml`; the integration tests read the image from compose (contract test) |
 | Aspire dashboard | 13.6.5 `@sha256:e2b7…5407` | `compose.yaml` |
-| Swagger UI / ReDoc assets | swagger-ui-dist 5.36.0 / redoc 2.5.4 (jsDelivr) | `src/app/docs.py` constants |
+| Swagger UI / ReDoc assets | swagger-ui-dist 5.36.0 / redoc 2.5.4 (jsDelivr, with SHA-384 Subresource Integrity hashes) | `src/app/docs.py` constants (a unit test checks every asset tag carries its hash) |
 | actions/checkout | v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1` | workflows |
 | astral-sh/setup-uv | v10.4.0 `1db35dd8eee11c5894872e0b383ae6c406cf738d` | `setup-env` |
 | just release archives | 1.59.0, one SHA-256 per runner OS and architecture | `setup-env` (contract test checks the format) |
@@ -1300,8 +1300,9 @@ the recipe table in `docs/CONTRIBUTING.md`; a contract test fails when the two d
   stores.** → Mitigation: both jobs run on the same runner image. `just load-image` fails loudly on a
   mismatch, and its fallback is to compare `docker image inspect --format '{{.RootFS.Layers}}'`.
 - **[Trade-off] Documentation assets load from jsDelivr.** This means a CDN dependency for `/docs`
-  and Pages. The versions are pinned, and `DOCS_ENABLED=false` removes it in locked-down
-  environments.
+  and Pages. The versions are pinned, each asset carries a Subresource Integrity hash so a changed
+  file is refused, Swagger UI does not persist a pasted token, and `DOCS_ENABLED=false` removes it in
+  locked-down environments.
 - **[Trade-off] The project-version image tag moves on every `main` build until release.** It is
   documented as a moving tag that deployments must not use. Deployments use the SHA or the digest.
 - **[Trade-off] CI coverage counts only the unit tier.** The integration tier proves behaviour, not

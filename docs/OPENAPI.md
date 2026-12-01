@@ -53,8 +53,10 @@ A running service serves its own document and two viewers, all anonymous:
 | `/docs` | Swagger UI 5.36.0, with **Authorize** for a bearer token |
 | `/redoc` | ReDoc 2.5.4 |
 
-The viewers load their pinned assets from jsDelivr. `DOCS_ENABLED=false` removes all three paths
-where a CDN dependency or a public schema is unwanted.
+The viewers load their pinned assets from jsDelivr with Subresource Integrity: the hashes sit next to
+the versions in `src/app/docs.py`, and the browser refuses an asset that differs. Swagger UI does not
+keep a pasted token after the page is closed or reloaded. `DOCS_ENABLED=false` removes all three
+paths where a CDN dependency or a public schema is unwanted.
 
 ___
 

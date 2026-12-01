@@ -63,7 +63,8 @@ and prints only the access token. The stub puts the scope into `aud` and the cli
 ## Swagger UI
 
 Open `http://127.0.0.1:8080/docs`, choose **Authorize**, paste the output of `just mint-token` and
-confirm. Every request from the page then carries the token.
+confirm. Every request from the page then carries the token. The token is not stored in the
+browser, so a reload asks for it again.
 
 ## Adding a route
 

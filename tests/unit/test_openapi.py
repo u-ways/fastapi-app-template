@@ -1,6 +1,7 @@
 """Tests for the OpenAPI document: security declarations match behaviour."""
 
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -71,6 +72,22 @@ def test_should_serve_docs_with_pinned_assets() -> None:
     assert "redoc@2.5.4" in redoc, "ReDoc is pinned to 2.5.4"
     assert "fonts.googleapis.com" not in redoc, "no third-party fonts"
     assert redirect.status_code == 200, "the OAuth2 redirect page is served"
+    assert "persistAuthorization" not in swagger, "a pasted token is not kept in the browser's storage"
+
+
+def test_should_load_every_asset_with_subresource_integrity() -> None:
+    with TestClient(create_app(anonymous_settings())) as client:
+        pages = {"/docs": client.get("/docs").text, "/redoc": client.get("/redoc").text}
+    pages["site"] = docs.redoc_page("API", "openapi.json")
+    loaded = {url for page in pages.values() for url in re.findall(r'(?:src|href)="(https://[^"]+)"', page)}
+    assert loaded == set(docs.ASSET_INTEGRITY), "every external asset has a pinned hash, and every hash is used"
+    for name, page in pages.items():
+        for url in re.findall(r'(?:src|href)="(https://[^"]+)"', page):
+            digest = docs.ASSET_INTEGRITY[url]
+            assert f'"{url}" integrity="{digest}" crossorigin="anonymous"' in page, f"{name} checks {url}"
+    for url, digest in docs.ASSET_INTEGRITY.items():
+        assert re.fullmatch(r"sha384-[A-Za-z0-9+/]{64}", digest), f"{url} has a SHA-384 hash"
+        assert f"@{docs.SWAGGER_UI_VERSION}/" in url or f"@{docs.REDOC_VERSION}/" in url, f"{url} is pinned"
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
