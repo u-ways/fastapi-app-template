@@ -33,7 +33,7 @@ Template-only ADRs:
 ## Writing an ADR
 
 - Copy the shape of an existing ADR into `docs/adr/NNN-kebab-title.md`, with the next free number.
-- The heading is `# ADR NNN: <the decision as an imperative>`, for example `# ADR 008: Store orders in
+- The heading is `# ADR NNN: <the decision as an imperative>`, for example `# ADR 011: Store orders in
   PostgreSQL`.
 - The header is a table of Status, Date, Owner, Deciders and Ticket.
 - The sections are, in order: Problem Statement, Decision, Reasons (with a table of the alternatives

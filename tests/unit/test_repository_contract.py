@@ -846,6 +846,31 @@ def test_should_leave_the_template_identity_only_where_allowed() -> None:
     assert problems == [], "the template name or owner handle would be left behind:\n" + "\n".join(problems)
 
 
+def shipped_adr_numbers() -> list[int]:
+    """The numbers of the ADRs a generated repository keeps (the bootstrap deletes the template-only ones)."""
+    bootstrap = load_script("bootstrap")
+    delete = manifest()["delete"]
+    return [
+        int(name[:3])
+        for name in adr_files()
+        if not any(bootstrap.matches(Path("docs/adr") / name, pattern) for pattern in delete)
+    ]
+
+
+@template_only
+def test_should_number_new_adrs_after_the_shipped_ones() -> None:
+    # Generated repositories keep the template's shared ADRs, so their own must start after the last one.
+    first_free = max(shipped_adr_numbers()) + 1
+    checklist = re.search(r"ADRs from `(\d{3})` upwards", read_text("docs/TEMPLATE.md"))
+    assert checklist is not None, "docs/TEMPLATE.md says where new ADR numbers start"
+    assert int(checklist.group(1)) == first_free, f"the checklist must start new ADRs at {first_free:03d}"
+    example = re.search(r"for example `# ADR (\d{3}):", read_text("docs/adr/README.md"))
+    assert example is not None, "docs/adr/README.md shows an example heading"
+    assert int(example.group(1)) >= first_free, (
+        f"the example heading must not reuse a shipped number (< {first_free:03d})"
+    )
+
+
 def agents_inventory() -> list[str]:
     section = read_text("AGENTS.md").split("## Inventory", 1)[1].split("\n## ", 1)[0]
     return re.findall(r"^\| `([^`]+)` \|", section, re.MULTILINE)
