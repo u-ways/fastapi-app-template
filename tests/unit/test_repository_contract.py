@@ -2,7 +2,11 @@
 
 import json
 import re
+import shutil
+import subprocess
 import tomllib
+from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -400,3 +404,305 @@ def test_should_publish_compose_ports_on_loopback_only() -> None:
         image = str(service["image"])
         if not image.startswith("${IMAGE_ID"):
             assert _PINNED_IMAGE.match(image), f"compose service {name} must pin its image by digest"
+
+
+# --- Workflows, actions, rulesets and community files -------------------------------------------------
+
+WORKFLOWS = ROOT / ".github" / "workflows"
+_SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+_JUST_STEP = re.compile(r'^just [a-z][a-z0-9-]*(?: [A-Za-z0-9_.=-]+)*(?: >> "\$GITHUB_(?:OUTPUT|STEP_SUMMARY)")?$')
+CONCURRENCY_GROUP = (
+    "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-"
+    "${{ github.event_name == 'pull_request' && 'pr' || github.sha }}"
+)
+
+
+def workflow(name: str) -> dict[str, Any]:
+    data: dict[Any, Any] = yaml.safe_load((WORKFLOWS / name).read_text())
+    if True in data:  # YAML 1.1 reads the `on` key as a boolean
+        data["on"] = data.pop(True)
+    return data
+
+
+def workflow_files() -> list[str]:
+    return sorted(p.name for p in WORKFLOWS.glob("*.yml"))
+
+
+def action_files() -> list[Path]:
+    return sorted((ROOT / ".github" / "actions").glob("*/action.yml"))
+
+
+def uses_problems(path: Path) -> list[str]:
+    """Third-party `uses:` must be pinned to a commit SHA with a version comment; images by digest."""
+    problems = []
+    text = path.read_text()
+    data = yaml.safe_load(text)
+    jobs = data.get("jobs", {}) if "jobs" in data else {"action": {"steps": data["runs"].get("steps", [])}}
+    for job_id, job in jobs.items():
+        image = (job.get("container") or {}).get("image") if isinstance(job.get("container"), dict) else None
+        if image and not _PINNED_IMAGE.match(image):
+            problems.append(f"{path.name}: job {job_id} container image {image} is not pinned by digest")
+        targets = [(f"job {job_id}", job["uses"])] if "uses" in job else []
+        targets += [(f"step '{s.get('name', s['uses'])}'", s["uses"]) for s in job.get("steps", []) if "uses" in s]
+        for where, uses in targets:
+            if uses.startswith("./"):
+                continue
+            line = next(line for line in text.splitlines() if f"uses: {uses}" in line)
+            comment = line.split("#", 1)[1].strip() if "#" in line else ""
+            if not _SHA_PIN.match(uses):
+                problems.append(f"{path.name}: {where} uses {uses}, which is not pinned to a commit SHA")
+            elif not (re.match(r"^v\d", comment) or re.match(r"^main\b.*re-pin", comment)):
+                problems.append(f"{path.name}: {where} needs a '# v…' version comment")
+    return problems
+
+
+@pytest.mark.parametrize("name", workflow_files())
+def test_should_pin_third_party_actions_by_sha(name: str) -> None:
+    assert uses_problems(WORKFLOWS / name) == [], f"{name} pins every action and image"
+
+
+def test_should_pin_actions_inside_composite_actions() -> None:
+    for path in action_files():
+        assert uses_problems(path) == [], f"{path} pins every action"
+
+
+def test_should_name_an_unpinned_action_with_its_file_and_step(tmp_path: Path) -> None:
+    text = (
+        (WORKFLOWS / "CI.yml")
+        .read_text()
+        .replace("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "actions/checkout@v7", 1)
+    )
+    (tmp_path / "CI.yml").write_text(text)
+    problems = uses_problems(tmp_path / "CI.yml")
+    assert "CI.yml: step 'Check out' uses actions/checkout@v7, which is not pinned to a commit SHA" in problems
+
+
+def job_problems(name: str, data: dict[str, Any]) -> list[str]:
+    problems = []
+    for job_id, job in data["jobs"].items():
+        if "permissions" not in job:
+            problems.append(f"{name}: job {job_id} has no permissions")
+        if "uses" in job:
+            for key in ("runs-on", "timeout-minutes"):
+                if key in job:
+                    problems.append(f"{name}: reusable workflow job {job_id} must not set {key}")
+            continue
+        if "timeout-minutes" not in job:
+            problems.append(f"{name}: job {job_id} has no timeout-minutes")
+        allowed = {"ubuntu-26.04", "macos-26"} if name == "ONBOARDING.yml" else {"ubuntu-26.04"}
+        if job.get("runs-on") not in allowed:
+            problems.append(f"{name}: job {job_id} runs on {job.get('runs-on')}, not {sorted(allowed)}")
+        for step in job.get("steps", []):
+            checkout = str(step.get("uses", "")).startswith("actions/checkout@")
+            if checkout and (step.get("with") or {}).get("persist-credentials") is not False:
+                problems.append(f"{name}: job {job_id} checks out without persist-credentials: false")
+            run = str(step.get("run", ""))
+            if "${{ github.event." in run or "${{github.event." in run:
+                problems.append(f"{name}: job {job_id} step '{step.get('name')}' expands event data inside run:")
+    return problems
+
+
+@pytest.mark.parametrize("name", workflow_files())
+def test_should_limit_jobs_by_time_permission_and_runner(name: str) -> None:
+    data = workflow(name)
+    assert data.get("permissions") == {}, f"{name} defaults to no permissions"
+    assert job_problems(name, data) == [], f"{name} follows the job conventions"
+
+
+def test_should_reject_macos_outside_onboarding() -> None:
+    data = workflow("CI.yml")
+    data["jobs"]["validate"]["runs-on"] = "macos-26"
+    assert any("job validate runs on macos-26" in p for p in job_problems("CI.yml", data)), "macOS only in onboarding"
+
+
+def test_should_only_call_just_in_ci_run_steps() -> None:
+    for job_id, job in workflow("CI.yml")["jobs"].items():
+        for step in job.get("steps", []):
+            if "run" in step:
+                assert _JUST_STEP.match(step["run"].strip()), (
+                    f"CI.yml job {job_id} step '{step['name']}' is not one just call"
+                )
+
+
+def test_should_reject_shell_logic_in_ci() -> None:
+    assert not _JUST_STEP.match('just check && echo "$(curl evil)"'), "chained commands are refused"
+    assert not _JUST_STEP.match("just build-image; rm -rf /"), "sequences are refused"
+
+
+def test_should_use_the_exact_concurrency_settings() -> None:
+    concurrency = workflow("CI.yml")["concurrency"]
+    assert concurrency["group"] == CONCURRENCY_GROUP, "PRs keyed by number, main runs by SHA"
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}", "only PRs cancel"
+
+
+def test_should_trigger_ci_on_prs_merge_groups_main_and_dispatch() -> None:
+    triggers = workflow("CI.yml")["on"]
+    assert set(triggers) == {"pull_request", "merge_group", "push", "workflow_dispatch"}, "the CI triggers"
+    assert triggers["push"] == {"branches": ["main"]}, "pushes to main only"
+
+
+def test_should_call_the_shared_security_workflow() -> None:
+    security = workflow("CI.yml")["jobs"]["security"]
+    assert security["uses"].startswith("u-ways/oss-security-workflows/.github/workflows/security.yml@"), "shared"
+    assert security["permissions"] == {
+        "actions": "read",
+        "contents": "read",
+        "pull-requests": "write",
+        "security-events": "write",
+    }, "exactly the base set of permissions"
+    assert security["with"]["image-artifact"] == "image", "the scanned image is the built tar"
+    assert security["with"]["runs-on"] == "ubuntu-26.04", "the runner is passed as an input"
+    assert "timeout-minutes" in security["with"], "the time limit is passed as an input"
+
+
+DEPLOY_CONDITIONS = (
+    "github.ref == 'refs/heads/main'",
+    "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')",
+    "!github.event.repository.fork",
+    "needs.build.outputs.bootstrap-pending != 'true'",
+)
+
+
+@pytest.mark.parametrize("job", ["publish", "docs"])
+def test_should_deploy_only_from_main_of_the_bootstrapped_repository(job: str) -> None:
+    condition = " ".join(workflow("CI.yml")["jobs"][job]["if"].split())
+    for part in DEPLOY_CONDITIONS:
+        assert part in condition, f"{job} needs {part}"
+
+
+def test_should_compare_image_ids_before_publishing() -> None:
+    steps = workflow("CI.yml")["jobs"]["publish"]["steps"]
+    load = next(s for s in steps if s.get("run") == "just load-image")
+    assert load["env"]["EXPECTED_IMAGE_ID"] == "${{ needs.build.outputs.image-id }}", "Build's image ID"
+    assert load["env"]["SCANNED_IMAGE_ID"] == "${{ needs.security.outputs.image-id }}", "the scanned image ID"
+    attest = next(s for s in steps if str(s.get("uses", "")).startswith("actions/attest-build-provenance@"))
+    assert attest["if"] == "${{ github.event.repository.visibility == 'public' }}", "attest public repos only"
+
+
+def test_should_log_in_before_verifying_a_release() -> None:
+    steps = workflow("RELEASE.yml")["jobs"]["release"]["steps"]
+    login = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("docker/login-action@"))
+    verify = next(i for i, s in enumerate(steps) if "just verify-release" in str(s.get("run", "")))
+    assert login < verify, "private packages need the login before the image check"
+
+
+def test_should_pass_the_pr_title_through_the_environment() -> None:
+    (step,) = [s for s in workflow("PR-TITLE.yml")["jobs"]["pr-title"]["steps"] if "run" in s]
+    assert step["env"]["PR_TITLE"] == "${{ github.event.pull_request.title }}", "the title arrives through env"
+    assert step["run"] == 'just check-commit-message "$PR_TITLE"', "and is passed on as data"
+
+
+def test_should_extract_the_uv_version_like_setup_env(tmp_path: Path) -> None:
+    action = yaml.safe_load((ROOT / ".github" / "actions" / "setup-env" / "action.yml").read_text())
+    script = next(s["run"] for s in action["runs"]["steps"] if s.get("id") == "versions")
+    shutil.copy(ROOT / "Dockerfile", tmp_path / "Dockerfile")
+    output = tmp_path / "output"
+    subprocess.run(
+        ["bash", "-c", script], cwd=tmp_path, env={"GITHUB_OUTPUT": str(output), "PATH": "/usr/bin:/bin"}, check=True
+    )
+    pinned = re.search(r"uv:(\d+\.\d+\.\d+)@", read_text("Dockerfile"))
+    assert pinned is not None
+    assert output.read_text() == f"uv={pinned.group(1)}\n", "setup-env reads the Dockerfile's uv pin"
+
+
+def ruleset(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(read_text(f".github/rulesets/{name}"))
+    return data
+
+
+def required_contexts() -> set[str]:
+    rules = ruleset("default-branch.json")["rules"]
+    checks = next(r for r in rules if r["type"] == "required_status_checks")["parameters"]["required_status_checks"]
+    return {check["context"] for check in checks}
+
+
+def test_should_name_every_ruleset_managed() -> None:
+    for path in (ROOT / ".github" / "rulesets").glob("*.json"):
+        assert json.loads(path.read_text())["name"].startswith("Managed: "), f"{path.name} is Managed:"
+
+
+def test_should_require_the_real_job_names() -> None:
+    jobs = workflow("CI.yml")["jobs"]
+    real = {jobs["validate"]["name"], jobs["build"]["name"], f"{jobs['security']['name']} / Result"}
+    real.add(workflow("PR-TITLE.yml")["jobs"]["pr-title"]["name"])
+    assert required_contexts() == real == {"Validate", "Build", "Security / Result", "PR Title"}, "required checks"
+
+
+def test_should_protect_main_through_pull_requests_only() -> None:
+    data = ruleset("default-branch.json")
+    types = {rule["type"] for rule in data["rules"]}
+    assert {"deletion", "non_fast_forward", "required_linear_history", "required_signatures"} <= types, "rules"
+    pull_request = next(r for r in data["rules"] if r["type"] == "pull_request")["parameters"]
+    assert pull_request["required_approving_review_count"] == 0, "no approvals required"
+    assert pull_request["allowed_merge_methods"] == ["squash"], "squash only"
+    assert data["bypass_actors"] == [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}]
+
+
+def test_should_restrict_and_freeze_release_tags() -> None:
+    creation = ruleset("release-tag-creation.json")
+    assert creation["conditions"]["ref_name"]["include"] == ["refs/tags/v*"], "release tags"
+    assert [r["type"] for r in creation["rules"]] == ["creation"], "creation is restricted"
+    assert creation["bypass_actors"] == [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
+    immutable = ruleset("release-tags-immutable.json")
+    assert {r["type"] for r in immutable["rules"]} == {"update", "deletion"}, "tags cannot move or go"
+    assert immutable["bypass_actors"] == [], "nobody bypasses immutability"
+
+
+def test_should_schedule_grouped_dependency_updates() -> None:
+    config = yaml.safe_load(read_text(".github/dependabot.yml"))
+    entries = {entry["package-ecosystem"]: entry for entry in config["updates"]}
+    assert set(entries) == {"uv", "docker", "docker-compose", "github-actions"}, "four ecosystems"
+    prefixes = {"uv": "build", "docker": "build", "docker-compose": "build", "github-actions": "ci"}
+    for name, entry in entries.items():
+        assert entry["labels"] == ["dependencies"], f"{name} is labelled dependencies"
+        assert entry["commit-message"]["prefix"] == prefixes[name], f"{name} uses a Conventional Commit prefix"
+        assert entry["commit-message"]["include"] == "scope", f"{name} includes the scope"
+        assert entry["cooldown"]["default-days"] >= 3, f"{name} waits at least three days"
+        assert entry["groups"], f"{name} groups its updates"
+        assert entry["schedule"]["interval"] == "weekly", f"{name} runs weekly"
+
+
+def test_should_template_pull_requests_with_four_sections() -> None:
+    template = read_text(".github/PULL_REQUEST_TEMPLATE.md")
+    for section in ("### What 💡", "### Why 🤔", "### How 📖", "### Test 🧪"):
+        assert section in template, f"the PR template has {section}"
+    assert "- [ ] I have reviewed my code for quality & security issues." in template, "checklist item 1"
+    assert "- [ ] There are tests that prove my code works as intended." in template, "checklist item 2"
+
+
+def test_should_route_vulnerability_reports_privately() -> None:
+    assert "](../../security/advisories/new)" in read_text("SECURITY.md"), "a repository-relative advisory link"
+    assert "@u-ways" not in read_text("SECURITY.md"), "no owner handle"
+    config = yaml.safe_load(read_text(".github/ISSUE_TEMPLATE/config.yml"))
+    assert config["blank_issues_enabled"] is False, "blank issues are disabled"
+
+
+def test_should_document_releasing_with_real_recipes() -> None:
+    document = read_text("docs/RELEASING.md")
+    named = set(re.findall(r"`just ([a-z][a-z0-9-]*)", document))
+    actual = {r.name for r in recipes()}
+    assert {"verify-release", "promote-image", "publish-release"} <= named, "the release recipes are documented"
+    assert named <= actual, f"docs/RELEASING.md names recipes the justfile lacks: {sorted(named - actual)}"
+
+
+DOCUMENTS = (
+    "TEMPLATE",
+    "CONTRIBUTING",
+    "RELEASING",
+    "CONFIGURATION",
+    "AUTHENTICATION",
+    "OBSERVABILITY",
+    "OPENAPI",
+    "IMAGE",
+)
+
+
+def missing_documents(root: Path) -> list[str]:
+    return [f"docs/{name}.md is missing" for name in DOCUMENTS if not (root / "docs" / f"{name}.md").exists()]
+
+
+def test_should_keep_every_guide_well_formed() -> None:
+    for path in sorted((ROOT / "docs").glob("*.md")):
+        text = path.read_text()
+        assert text.splitlines()[2].startswith("- ["), f"{path.name} opens with a table of contents"
+        assert "\n___\n" in text, f"{path.name} ends with a ___ footer"
