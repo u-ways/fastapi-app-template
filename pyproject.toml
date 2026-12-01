@@ -1,0 +1,88 @@
+[project]
+name = "fastapi-app-template"
+# The service version lives only in .project-version. Nothing reads this field, so it stays fixed.
+version = "0.0.0"
+description = "A production-ready FastAPI service with health checks, JWT authentication, telemetry and a hardened container image"
+requires-python = ">=3.15,<3.16"
+license = "MIT"
+dependencies = [
+    "fastapi==0.165.0",
+    "uvicorn[standard]==0.55.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "pyjwt[crypto]==2.15.1",
+    "httpx==0.29.0",
+    "prometheus-client==0.26.0",
+    "opentelemetry-api==1.45.2",
+    "opentelemetry-sdk==1.45.2",
+    "opentelemetry-exporter-otlp-proto-http==1.45.2",
+    "opentelemetry-instrumentation-httpx==0.66b2",
+    "opentelemetry-instrumentation-logging==0.66b2",
+]
+
+[project.urls]
+Repository = "https://github.com/u-ways/fastapi-app-template"
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "pytest-timeout==2.4.0",
+    "respx==0.23.1",
+    "testcontainers==4.15.0",
+    "openapi-spec-validator==0.9.0",
+    "httpx2==2.17.0",
+    "pyyaml==6.0.4",
+    "types-pyyaml==6.0.12.20261122",
+    "shellcheck-py==0.11.0.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "app"
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "C4", "PT", "ASYNC", "DTZ", "T20", "PTH",
+    "PGH004",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, start the service and tools as subprocesses, and use fixed local-only credentials.
+"tests/**" = ["S101", "S603", "S607", "S105", "S106"]
+# Maintenance scripts call git, gh and uv by name.
+"scripts/**" = ["S603", "S607"]
+
+[tool.mypy]
+strict = true
+enable_error_code = ["ignore-without-code"]
+plugins = ["pydantic.mypy"]
+files = ["src", "tests"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+addopts = ["--strict-markers", "--strict-config", "-ra"]
+markers = [
+    "integration: black-box tests against a running service",
+    "image: tests that need a built container image",
+    "process_only: tests that only work when the service runs as a host process",
+]
+timeout = 60
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
