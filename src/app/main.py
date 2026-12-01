@@ -4,9 +4,11 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI
 
 from app.clients import HttpClients
+from app.health.checks import AuthenticationCheck, FaultInjectionCheck, HealthCheck, HttpDependencyCheck
+from app.health.router import router as health_router
 from app.logs import configure_logging
 from app.settings import Settings
 
@@ -35,11 +37,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=settings.build_version,
         lifespan=lifespan,
     )
+    checks: list[HealthCheck] = [
+        AuthenticationCheck(settings.auth_enabled),
+        FaultInjectionCheck(settings.fault_every),
+        *(HttpDependencyCheck(url, clients) for url in settings.health_dependency_urls),
+    ]
     app.state.settings = settings
     app.state.clients = clients
-
-    @app.get("/health/liveness", include_in_schema=False)
-    async def liveness() -> Response:
-        return Response(status_code=200)
-
+    app.state.health_checks = checks
+    app.include_router(health_router)
     return app
