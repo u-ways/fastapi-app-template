@@ -92,6 +92,12 @@ The steps are:
 3. Once that merge is green, `main` is force-updated to `fresh-main` in one step, before the
    rulesets that forbid force pushes are applied. `fresh-main` is then deleted.
 
+**Build note (1 December 2026).** The owner's build plan replaced steps 1 and 2 for this change: the
+rebuild was built on a local orphan branch, `rebuild`, whose first commit is the seed commit above,
+and was reviewed there; the publish step then force-updates `main` from it before the rulesets
+exist. No `fresh-main` branch or pull request was created, so the pull-request CI in step 2 becomes
+the first `main` run after the switch-over.
+
 The rulesets are therefore applied at the switch-over rather than as soon as the pull request's CI
 first passes: the default-branch ruleset targets `main`, and its admin bypass works through pull
 requests only, so applying it earlier would block the force-update.
@@ -767,7 +773,8 @@ Every entry runs weekly on Monday at 06:00 Europe/London, with label `dependenci
 
 **`scripts/apply-rulesets.sh`** (`just apply-rulesets`):
 
-- uses `gh api` with the caller's login;
+- uses `gh api` with the caller's login, and `jq` for the comparison (the Onboarding container installs
+  it; the unit test skips with a reason where it is missing);
 - lists the existing rulesets and upserts each file by `name`, with `PUT` when it exists and `POST`
   otherwise;
 - prints `created`, `updated` or `unchanged`;
@@ -811,7 +818,8 @@ platform CLI. It holds:
 - `template_repository` (`u-ways/fastapi-app-template`), `template_name`, `template_owner` and
   `template_description`;
 - `replace_in`, a list of globs:
-  - `pyproject.toml`, `uv.lock`, `src/app/__init__.py`, `justfile`, `compose.yaml`, `requests.http`;
+  - `pyproject.toml`, `uv.lock`, `src/app/__init__.py`, `justfile`, `compose.yaml`, `requests.http`,
+    `.env.example`;
   - `AGENTS.md`, `SECURITY.md`, `docs/**/*.md`;
   - `.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/*.yml`, `.github/PULL_REQUEST_TEMPLATE.md`;
   - `.vscode/*.json`;
@@ -1020,8 +1028,12 @@ Everything lives in `pyproject.toml`:
 
 - **ruff:** `line-length = 120`. Selected rules: `E`, `W`, `F`, `I`, `B`, `UP`, `S`, `SIM`, `RUF`, `N`,
   `C4`, `PT`, `ASYNC`, `DTZ`, `T20`, `PTH`, plus `PGH004` (blanket `noqa`). `RUF100` (unused `noqa`)
-  comes with `RUF`. `tests/**` ignores `S101`. The target version is inferred from
-  `requires-python`.
+  comes with `RUF`. `tests/**` ignores `S101`, `S603`, `S607`, `S105` and `S106` (tests start the service
+  and tools as subprocesses and use fixed local-only credentials), and `scripts/**` ignores `S603` and
+  `S607` (the scripts call git, gh and uv by name). The target version is inferred from
+  `requires-python`, so the formatter writes Python 3.14+ syntax such as unparenthesised `except`
+  lists; `scripts/bootstrap.py` therefore runs on the project's Python through `uv run --no-project`
+  rather than on any Python 3.11.
 - **mypy:** `strict = true` (which includes `warn_unused_ignores`),
   `enable_error_code = ["ignore-without-code"]` and `plugins = ["pydantic.mypy"]`. It checks `src`,
   `tests` and `scripts`. There is one override, `ignore_missing_imports` for `testcontainers.*`, and
@@ -1173,7 +1185,10 @@ AGENTS.md  Dockerfile  LICENSE  README.md  SECURITY.md  compose.yaml  justfile
 pyproject.toml  uv.lock  requests.http
 docs/{TEMPLATE,CONTRIBUTING,RELEASING,CONFIGURATION,AUTHENTICATION,OBSERVABILITY,OPENAPI,IMAGE}.md
 docs/adr/{README.md,000-…007-….md}   docs/api/openapi.json
-scripts/{bootstrap.py,openapi.py,apply-rulesets.sh,configure-repository.sh,check-commit-message.sh}
+scripts/{bootstrap.py,openapi.py,apply-rulesets.sh,configure-repository.sh,check-commit-message.sh,
+         publish-image.sh,release.sh}
+.github/{actionlint.yaml,zizmor.yml}   (actionlint 1.7.12 learns the ubuntu-26.04 label; zizmor's
+                                        self-repository audit is off because actionlint rejects '$/')
 src/app/{__init__,__main__,main,settings,paths,logs,telemetry,metrics,context,auth,faults,clients,docs,probe}.py
 src/app/health/{__init__,models,checks,router}.py
 src/app/greetings/{__init__,models,router}.py
@@ -1216,8 +1231,9 @@ the recipe table in `docs/CONTRIBUTING.md`; a contract test fails when the two d
 | image | `build-image` / `run-image-container` / `test-image` | per D13 / `run --rm -p 127.0.0.1:${APP_PORT:-8080}:8080` / `pytest tests/integration --target=image` |
 | image | `save-image` / `load-image` | `docker save -o build/images/image.tar` / `docker load` plus an image-ID assertion |
 | deployment | `deploy-app` / `undeploy-app` / `mint-token` | `compose up -d --force-recreate --remove-orphans --wait` and print URLs / `compose down --remove-orphans` / per D14 |
-| delivery | `publish-image` / `verify-release tag` / `promote-image tag` / `publish-release tag` | per D15 and D16 |
+| delivery | `publish-image` / `verify-release tag` / `promote-image tag` / `publish-release tag` | per D15 and D16; the logic lives in `scripts/publish-image.sh` and `scripts/release.sh`, so shellcheck covers it and the unit tests run it with `gh` and `docker` stubbed |
 | delivery | `show-build-info` / `show-pages-source` | per D15 and D18 / per D15 |
+| image | `show-image-id` | prints `image-id=<id>` for `$GITHUB_OUTPUT`, so `Build` can output the ID it saved |
 | repository | `apply-rulesets` / `configure-repository` | per D17 |
 | template | `bootstrap-template *args` | `uv run --no-project python scripts/bootstrap.py "$@"` (`[positional-arguments]`); the script parses `key=value` pairs (`name`, `owner`, `description`, `code-owner`, `dry-run=true`, `commit-to-github=true`). Through just, booleans use the `key=value` form, because just would treat `--dry-run` as its own option. Removed by the bootstrap. |
 

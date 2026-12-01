@@ -110,9 +110,9 @@ design.md and the affected task before work continues.
 
 ## 13. Integration checks and handover
 
-- [ ] 13.1 Run the maintainer's local pre-push content check over the working tree and history, and `git log --format=%B origin/fresh-main..HEAD | grep -i -E 'co-authored-by|generated with|claude|anthropic'`. Verify that the first reports no hits and the second prints nothing.
-- [ ] 13.2 Push `feat/rebuild-template` and open the pull request against `fresh-main` with a What 💡 / Why 🤔 / How 📖 / Test 🧪 description that includes the spike outcomes. Verify that `Validate`, `Build`, `Security / Result`, `PR Title` and `Template Bootstrap` are all green with `gh pr checks`, and that `gh pr view --json body --jq .body | grep -i -E 'co-authored-by|generated with|claude|anthropic'` prints nothing.
-- [ ] 13.3 Draft the issue #2 closing comment as a table:
+- [x] 13.1 Run the maintainer's local pre-push content check over the working tree and history, and `git log --format=%B origin/fresh-main..HEAD | grep -i -E 'co-authored-by|generated with|claude|anthropic'`. Verify that the first reports no hits and the second prints nothing. Ran the content check over the tree and with `--history` (both `SCRUB OK`), and the grep over `git log --format=%B rebuild` (the branch has no `origin/fresh-main`): no hits.
+- [ ] 13.2 Push `feat/rebuild-template` and open the pull request against `fresh-main` with a What 💡 / Why 🤔 / How 📖 / Test 🧪 description that includes the spike outcomes. Verify that `Validate`, `Build`, `Security / Result`, `PR Title` and `Template Bootstrap` are all green with `gh pr checks`, and that `gh pr view --json body --jq .body | grep -i -E 'co-authored-by|generated with|claude|anthropic'` prints nothing. Not done in this build: the rebuild stays on the local `rebuild` branch for review, and the publish step pushes it to `main` (see 2.1), so the checks run there instead of on a pull request.
+- [x] 13.3 Draft the issue #2 closing comment as a table: Drafted outside the repository for the publish step (13 rows: every checkbox of the issue, including the four onboarding sub-items).
   - external API interactions → `HttpDependencyCheck` with the shared traced client;
   - WireMock and mocking → respx in-process stubs, a standard-library stub server and the mock OIDC container through Testcontainers cover outbound stubbing without another container;
   - global logging → JSON logging and wide events;
@@ -125,7 +125,7 @@ design.md and the affected task before work continues.
   - Ubuntu 22.04 and macOS → uv-managed Python with no system Python needed, proven weekly by the `Onboarding` workflow on an `ubuntu:22.04` container and a macOS runner.
 
   Verify that every checkbox from the issue body appears in the table.
-- [ ] 13.4 Run `openspec validate rebuild-template --strict --no-interactive` and confirm every task above is ticked. Verify that the command prints that the change is valid.
+- [ ] 13.4 Run `openspec validate rebuild-template --strict --no-interactive` and confirm every task above is ticked. Verify that the command prints that the change is valid. `openspec validate rebuild-template --strict --no-interactive` prints that the change is valid; 1.4, 1.5 and 13.2 stay open for the publish step, as noted on each.
 
 ## Workflow follow-up
 

@@ -16,6 +16,8 @@
 | [just](https://just.systems/) | the only command surface | `uv tool install rust-just`, or your package manager |
 | git | version control and hooks | your package manager |
 | docker or podman | image, integration tier and local stack only | [Docker Engine](https://docs.docker.com/engine/install/) |
+| jq | `apply-rulesets`, `configure-repository` and their unit tests (skipped without it) | your package manager; macOS ships it |
+| curl | `mint-token` | your package manager |
 
 You do not need a system Python: `just setup` installs the version in `.python-version` through uv.
 
@@ -121,6 +123,7 @@ They warn in the last two cases.
 |---|---|---|
 | Unit | `just test-app` | in-process behaviour through `TestClient`, with respx stubs and in-memory telemetry exporters; repository contract tests; branch coverage gate of 85% |
 | Integration | `just test-integration-app` | black-box HTTP and log tests against `python -m app` with a containerised stub OIDC provider and a stub OTLP receiver: health, authentication, wide events, trace propagation, OTLP export, OpenAPI serving, listening address and graceful shutdown |
+| Image | `just build-image test-image` | the integration tier against a hardened container of the image (read-only, no capabilities), plus image-only tests: user 65534, labels, no build tools or `.env`, health check, and exit 0 on `docker stop` as PID 1 and under `--init` |
 
 Tests are named `test_should_<behaviour>`, use given/when/then comments where the steps are not
 obvious, and give every assert a message.
