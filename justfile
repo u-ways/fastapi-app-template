@@ -141,12 +141,12 @@ build-docs:
 build-image:
     #!/usr/bin/env bash
     set -euo pipefail
-    project() { uv run --no-project --quiet python -c "import sys, tomllib; d = tomllib.load(open('pyproject.toml', 'rb'))['project']; print(eval(sys.argv[1], {'d': d}))" "$1" 2>/dev/null || true; }
-    description=$(project "d['description']")
+    project() { uv run --no-project --quiet python -c "import sys, tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; print(p['description'] if sys.argv[1] == 'description' else p.get('urls', {}).get('Repository', ''))" "$1" 2>/dev/null || true; }
+    description=$(project description)
     if [ -n "${GITHUB_REPOSITORY:-}" ]; then
         source_url="https://github.com/${GITHUB_REPOSITORY}"
     else
-        source_url=$(project "d.get('urls', {}).get('Repository', '')")
+        source_url=$(project repository)
     fi
     sha=$(git rev-parse HEAD 2>/dev/null || echo unknown)
     created=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd 2>/dev/null || echo unknown)
@@ -324,3 +324,11 @@ apply-rulesets:
 [group('repository')]
 configure-repository:
     scripts/configure-repository.sh
+
+# >>> template-only
+# Bootstrap this template in place: just bootstrap-template name=<repo> owner=<owner> description=<text> code-owner=<login>.
+[group('template')]
+[positional-arguments]
+bootstrap-template *args:
+    uv run --no-project python scripts/bootstrap.py "$@"
+# <<< template-only

@@ -1,0 +1,57 @@
+name: "Bootstrap"
+
+# Runs once in a repository created from the template: renames the project, removes the template-only
+# files (this workflow included) as one verified commit, then starts CI. Does nothing in the template
+# itself or in forks, and exits early once the manifest is gone.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  bootstrap:
+    name: Bootstrap
+    if: ${{ github.repository != 'u-ways/fastapi-app-template' && !github.event.repository.fork }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for the bootstrap manifest
+        id: manifest
+        run: |
+          if [ -f .github/template/bootstrap.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Bootstrap::nothing to do: the repository is already bootstrapped"
+          fi
+      - name: Set up the toolchain
+        if: ${{ steps.manifest.outputs.present == 'true' }}
+        uses: ./.github/actions/setup-env
+      - name: Bootstrap and commit
+        if: ${{ steps.manifest.outputs.present == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          DESCRIPTION: ${{ github.event.repository.description }}
+          CODE_OWNER: ${{ github.event.repository.owner.type == 'Organization' && github.actor || github.repository_owner }}
+        run: >-
+          uv run --no-project python scripts/bootstrap.py --commit-to-github
+          "name=$REPOSITORY_NAME" "owner=$REPOSITORY_OWNER" "description=$DESCRIPTION" "code-owner=$CODE_OWNER"
+      - name: Start CI on the bootstrap commit
+        if: ${{ steps.manifest.outputs.present == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run CI.yml --ref main
