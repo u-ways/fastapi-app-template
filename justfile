@@ -313,6 +313,17 @@ show-pages-source:
     fi
     echo "source=$source"
 
+# Write build/reports/coverage-record.json for a commit from the unit coverage, and print `recorded=true` (for $GITHUB_OUTPUT).
+[group('delivery')]
+[positional-arguments]
+report-coverage *args:
+    @{{uvr}} python -m scripts.platform_integration.coverage_status report "$@"
+
+# Publish the coverage record as the commit status `coverage` (CI only; standard library, needs GH_TOKEN).
+[group('delivery')]
+publish-coverage:
+    python3 -I scripts/platform_integration/coverage_status.py publish
+
 # Push the loaded image as :<sha>, and as :<.project-version> unless that release exists (CI only).
 [group('delivery')]
 publish-image:

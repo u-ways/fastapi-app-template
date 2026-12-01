@@ -87,5 +87,7 @@ source = ["app"]
 
 [tool.coverage.report]
 fail_under = 85
+# Two decimals, as in the coverage record CI publishes, so the gate and the record never disagree.
+precision = 2
 show_missing = true
 skip_covered = true

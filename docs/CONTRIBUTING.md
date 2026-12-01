@@ -85,6 +85,8 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `show-coverage format="output"` | delivery | prints the unit coverage total for CI outputs or, with `format=markdown`, the job summary |
 | `show-build-info` | delivery | prints the image reference, the version and whether the bootstrap is pending |
 | `show-pages-source` | delivery | prints whether Pages is built by GitHub Actions |
+| `report-coverage *args` | delivery | writes `build/reports/coverage-record.json` for a commit (`sha=`, default `HEAD`) and prints `recorded=true` |
+| `publish-coverage` | delivery | publishes the coverage record as the commit status `coverage` (CI only, needs `GH_TOKEN`) |
 | `publish-image` | delivery | pushes `:<sha>` and the moving `:<.project-version>` (CI only) |
 | `verify-release tag` | delivery | checks a release tag against `.project-version`, `main` and the published image |
 | `promote-image tag` | delivery | points `:X.Y.Z` at the released commit's image |
