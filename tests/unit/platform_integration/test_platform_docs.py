@@ -65,3 +65,32 @@ def test_should_report_a_readme_without_the_link() -> None:
 def test_should_link_the_guide_from_the_generated_readme() -> None:
     template = (ROOT / ".github" / "template" / "README.md.tmpl").read_text()
     assert link_problems(template, "README.md.tmpl") == [], "generated READMEs link the guide"
+
+
+SUPPLIED_LIST = "The platform supplies exactly these settings per environment:"
+
+
+def supplied_settings(document: str) -> list[str]:
+    """The variables in the platform-supplied list of the Identity settings section."""
+    body = section(document, "Identity settings")
+    if SUPPLIED_LIST not in body:
+        return []
+    names = []
+    for line in body.split(SUPPLIED_LIST, 1)[1].strip().splitlines():
+        match = re.match(r"^- `([A-Z][A-Z0-9_]*)`", line)
+        if match is None:
+            break
+        names.append(match.group(1))
+    return names
+
+
+def test_should_list_exactly_the_two_platform_supplied_settings() -> None:
+    assert supplied_settings(read_text(GUIDE)) == ["OIDC_ISSUER", "OIDC_JWKS_URL"], "the platform supplies two"
+
+
+def test_should_fail_when_a_third_setting_is_listed() -> None:
+    document = read_text(GUIDE).replace(
+        f"{SUPPLIED_LIST}\n\n", f"{SUPPLIED_LIST}\n\n- `OIDC_AUDIENCE`: the app name.\n", 1
+    )
+    assert supplied_settings(document) == ["OIDC_AUDIENCE", "OIDC_ISSUER", "OIDC_JWKS_URL"], "three are found"
+    assert supplied_settings(document) != ["OIDC_ISSUER", "OIDC_JWKS_URL"], "so the contract check fails"
