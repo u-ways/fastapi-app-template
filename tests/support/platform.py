@@ -130,3 +130,57 @@ def descriptor_problems(descriptor: Any, root: Path = ROOT) -> list[str]:
     if not isinstance(descriptor, dict):
         return problems
     return problems + endpoint_problems(descriptor) + env_problems(descriptor) + schema_file_problems(descriptor, root)
+
+
+LIFECYCLES = ("experimental", "production", "deprecated")
+
+
+def catalog_problems(entity: Any, app: str, slug: str) -> list[str]:
+    """Check the Backstage entity in catalog-info.yaml: kind, name, lifecycle, owner and project slug."""
+    from scripts.platform_integration.ownership import OWNER_PREFIX, TEAM, TEAM_RULE
+
+    where = "catalog-info.yaml"
+    if not isinstance(entity, dict):
+        return [f"{where} is not a YAML mapping"]
+    metadata, spec = entity.get("metadata") or {}, entity.get("spec") or {}
+    problems = []
+    if entity.get("apiVersion") != "backstage.io/v1alpha1" or entity.get("kind") != "Component":
+        problems.append(f"{where}: the entity must be a backstage.io/v1alpha1 Component")
+    if metadata.get("name") != app:
+        problems.append(f"{where}: metadata.name is {metadata.get('name')!r}, expected the app name {app!r}")
+    if "description" in metadata:
+        problems.append(f"{where}: remove metadata.description; the bootstrap cannot write it safely as YAML")
+    if spec.get("type") != "service":
+        problems.append(f"{where}: spec.type must be service")
+    if spec.get("lifecycle") not in LIFECYCLES:
+        problems.append(
+            f"{where}: spec.lifecycle is {spec.get('lifecycle')!r}; allowed values: {', '.join(LIFECYCLES)}"
+        )
+    owner = str(spec.get("owner"))
+    if not (owner.startswith(OWNER_PREFIX) and TEAM.match(owner.removeprefix(OWNER_PREFIX))):
+        problems.append(f"{where}: spec.owner {owner!r} must be {OWNER_PREFIX}<team>, where {TEAM_RULE}")
+    actual_slug = (metadata.get("annotations") or {}).get("github.com/project-slug")
+    if actual_slug != slug:
+        problems.append(f"{where}: github.com/project-slug is {actual_slug!r}, expected {slug!r}")
+    return problems
+
+
+def codeowners_problems(text: str, where: str = ".github/CODEOWNERS") -> list[str]:
+    """The first rule is `*` with one or more owners, each `@login` or `@org/team`."""
+    from scripts.platform_integration.ownership import OWNER
+
+    rules = [
+        (number, line.split("#", 1)[0].split())
+        for number, line in enumerate(text.splitlines(), start=1)
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    if not rules or rules[0][1][0] != "*":
+        return [f"{where}: the first rule must be the default rule '*'"]
+    number, (_, *owners) = rules[0]
+    problems = [] if owners else [f"{where}:{number}: the '*' rule lists no owner"]
+    problems += [
+        f"{where}:{number}: '{owner}' is not an @login or @org/team owner"
+        for owner in owners
+        if not (owner.startswith("@") and OWNER.match(owner[1:]))
+    ]
+    return problems
