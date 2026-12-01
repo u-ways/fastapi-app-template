@@ -6,7 +6,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.auth import AuthenticationMiddleware, JwksCache, TokenVerifier, install_security_schema
 from app.clients import HttpClients
+from app.greetings.router import router as greetings_router
 from app.health.checks import AuthenticationCheck, FaultInjectionCheck, HealthCheck, HttpDependencyCheck
 from app.health.router import router as health_router
 from app.logs import configure_logging
@@ -45,5 +47,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.clients = clients
     app.state.health_checks = checks
+    verifier = TokenVerifier(settings, JwksCache(settings, clients)) if settings.auth_enabled else None
+    app.state.token_verifier = verifier
+    app.add_middleware(AuthenticationMiddleware, verifier=verifier)
     app.include_router(health_router)
+    app.include_router(greetings_router)
+    install_security_schema(app)
     return app
