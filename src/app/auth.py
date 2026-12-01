@@ -10,9 +10,10 @@ from typing import Annotated, Any
 
 import httpx
 import jwt
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 from starlette.datastructures import Headers
+from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.clients import HttpClients
@@ -26,7 +27,8 @@ Principal = dict[str, Any]
 
 #: Refreshes triggered by an unknown key id happen at most once per this many seconds.
 UNKNOWN_KID_REFRESH_SECONDS = 30.0
-#: After a failed fetch with nothing cached, requests answer 503 for this long before the next attempt.
+#: After a failed fetch, the next attempt waits this long. Meanwhile requests use the cached keys, or
+#: answer 503 when nothing is cached.
 FAILED_FETCH_BACKOFF_SECONDS = 5.0
 
 
@@ -54,6 +56,11 @@ class JwksCache:
 
     async def key_for(self, kid: str | None) -> jwt.PyJWK:
         """Return the key for `kid`, fetching or refreshing the key set when needed."""
+        if self._lock.locked():
+            # A fetch is in flight: a cached key serves now instead of queueing behind a slow issuer.
+            cached = self._lookup(kid)
+            if cached is not None:
+                return cached
         async with self._lock:
             now = self.clock()
             if now - self._fetched_at >= self._settings.auth_jwks_cache_seconds:
@@ -73,18 +80,21 @@ class JwksCache:
         return self._keys.get(kid)
 
     async def _refresh(self, now: float) -> None:
-        if now < self._retry_at and not self._keys:
-            raise JwksUnavailableError("signing keys are unavailable")
+        if now < self._retry_at:
+            if not self._keys:
+                raise JwksUnavailableError("signing keys are unavailable")
+            return  # backing off after a failed fetch: the cached keys keep working
         try:
             keys = await self._fetch()
         except (httpx.HTTPError, ValueError, jwt.PyJWTError) as exc:
             logger.warning("fetching the signing keys failed: %s", exc.__class__.__name__)
+            self._retry_at = now + FAILED_FETCH_BACKOFF_SECONDS
             if not self._keys:
-                self._retry_at = now + FAILED_FETCH_BACKOFF_SECONDS
                 raise JwksUnavailableError("signing keys are unavailable") from exc
             return
         self._keys = keys
         self._fetched_at = now
+        self._retry_at = -math.inf
 
     async def _fetch(self) -> dict[str | None, jwt.PyJWK]:
         client = self._clients.client
@@ -133,7 +143,17 @@ class TokenVerifier:
         return claims
 
 
-async def _reject(send: Send, status: int, detail: str, headers: dict[str, str]) -> None:
+#: WebSocket close codes for a refused handshake: policy violation, and try again later.
+WS_POLICY_VIOLATION = 1008
+WS_TRY_AGAIN_LATER = 1013
+
+
+async def _reject(scope: Scope, send: Send, status: int, detail: str, headers: dict[str, str]) -> None:
+    if scope["type"] == "websocket":
+        # Closing before accepting refuses the handshake; the client sees HTTP 403.
+        code = WS_TRY_AGAIN_LATER if status == 503 else WS_POLICY_VIOLATION
+        await send({"type": "websocket.close", "code": code, "reason": detail})
+        return
     body = json.dumps({"detail": detail}).encode()
     raw = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
     raw += [(k.lower().encode(), v.encode()) for k, v in headers.items()]
@@ -142,28 +162,29 @@ async def _reject(send: Send, status: int, detail: str, headers: dict[str, str])
 
 
 class AuthenticationMiddleware:
-    """Rejects every non-operational request without a valid bearer token (pure ASGI)."""
+    """Rejects every non-operational HTTP request and WebSocket handshake without a valid bearer token
+    (pure ASGI). Only lifespan events pass through unchecked."""
 
     def __init__(self, app: ASGIApp, verifier: TokenVerifier | None) -> None:
         self.app = app
         self.verifier = verifier
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or self.verifier is None or is_operational(scope):
+        if scope["type"] not in ("http", "websocket") or self.verifier is None or is_operational(scope):
             await self.app(scope, receive, send)
             return
         authorization = Headers(scope=scope).get("authorization", "")
         scheme, _, token = authorization.partition(" ")
         if scheme.lower() != "bearer" or not token.strip():
-            await _reject(send, 401, "Not authenticated", {"WWW-Authenticate": "Bearer"})
+            await _reject(scope, send, 401, "Not authenticated", {"WWW-Authenticate": "Bearer"})
             return
         try:
             principal = await self.verifier.verify(token.strip())
         except JwksUnavailableError:
-            await _reject(send, 503, "Signing keys are unavailable", {"Retry-After": "5"})
+            await _reject(scope, send, 503, "Signing keys are unavailable", {"Retry-After": "5"})
             return
         except InvalidTokenError:
-            await _reject(send, 401, "Invalid token", {"WWW-Authenticate": 'Bearer error="invalid_token"'})
+            await _reject(scope, send, 401, "Invalid token", {"WWW-Authenticate": 'Bearer error="invalid_token"'})
             return
         scope.setdefault("state", {})["principal"] = principal
         if isinstance(principal.get("sub"), str):
@@ -171,9 +192,9 @@ class AuthenticationMiddleware:
         await self.app(scope, receive, send)
 
 
-def current_principal(request: Request) -> Principal | None:
-    """The verified token claims, or None when authentication is disabled."""
-    principal: Principal | None = getattr(request.state, "principal", None)
+def current_principal(connection: HTTPConnection) -> Principal | None:
+    """The verified token claims of a request or WebSocket, or None when authentication is disabled."""
+    principal: Principal | None = getattr(connection.state, "principal", None)
     return principal
 
 

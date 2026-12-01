@@ -215,15 +215,19 @@ in review.
 ### D6. Authentication: our own ASGI middleware plus PyJWT, with an async JWKS cache
 
 - The middleware rejects every path not in `OPERATIONAL_PATHS` unless a valid bearer token is present,
-  which makes the service secure by default.
+  which makes the service secure by default. It checks WebSocket handshakes the same way, closing a
+  refused one with 1008 (or 1013 when no keys can be fetched); only lifespan events pass unchecked.
 - Keys come from our own `JwksCache`:
   - It uses the shared `httpx.AsyncClient`, so fetches are async, traced and stubbable with respx.
   - It reads from `OIDC_JWKS_URL`, or discovers it through `/.well-known/openid-configuration`.
   - It keeps keys for a TTL and refreshes on an unknown `kid` at most once every 30 seconds.
-  - A failed fetch with nothing cached returns 503.
+  - A failed fetch with nothing cached returns 503. Any failed fetch backs off for 5 seconds, during
+    which cached keys keep serving, and requests whose key is cached never queue behind a fetch in
+    flight, so a hanging issuer costs one waiting request per back-off window.
 - Verification uses `jwt.decode`. It checks `algorithms` from settings, `issuer`, `audience` and
   `leeway`, and requires `exp` and `iat`.
-- `request.state.principal` holds the claims. A `CurrentPrincipal` dependency exposes them to handlers.
+- The connection's `state.principal` holds the claims. A `CurrentPrincipal` dependency exposes them to
+  HTTP and WebSocket handlers.
 - OpenAPI security is added by a custom `app.openapi` function:
   - a `bearerAuth` scheme in `components.securitySchemes`;
   - global security set to `bearerAuth`;

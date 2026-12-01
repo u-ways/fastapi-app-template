@@ -13,7 +13,7 @@
 Every path needs a valid `Authorization: Bearer <JWT>` header, except these exact paths:
 `/health`, `/health/liveness`, `/metrics`, `/docs`, `/docs/oauth2-redirect`, `/redoc` and
 `/openapi.json`. The comparison is exact, so `/healthz` or `/health/../greetings/alice` still need a
-token. The list lives in `src/app/paths.py`.
+token. The list lives in `src/app/paths.py`. WebSocket routes need the same header on the handshake.
 
 ## Settings
 
@@ -36,6 +36,9 @@ token. The list lives in `src/app/paths.py`.
    cannot hammer the identity provider.
 3. If the keys cannot be fetched and none are cached, requests get `503` rather than `401`: an
    identity provider outage is not a credentials problem. Cached keys keep working during an outage.
+4. After a failed fetch the next attempt waits 5 seconds, so an outage costs at most one fetch (and
+   one warning) per 5 seconds. While a fetch is in flight, requests whose key is cached do not wait
+   for it.
 
 Fetches use the shared HTTP client, so they are traced and time out after 5 seconds.
 
@@ -76,9 +79,9 @@ async def list_orders(principal: CurrentPrincipal) -> list[Order]:
     ...
 ```
 
-`principal` holds the verified claims, or `None` when authentication is disabled. To make a route
-anonymous, add its exact path to `OPERATIONAL_PATHS`; it is then also excluded from tracing, metrics
-and wide events, so do this only for operational endpoints.
+`principal` holds the verified claims, or `None` when authentication is disabled, in HTTP and
+WebSocket handlers alike. To make a route anonymous, add its exact path to `OPERATIONAL_PATHS`; it is
+then also excluded from tracing, metrics and wide events, so do this only for operational endpoints.
 
 ## Responses
 
@@ -87,6 +90,10 @@ and wide events, so do this only for operational endpoints.
 | No token | 401 | `Bearer` |
 | Expired, wrong issuer or audience, bad signature, disallowed algorithm, unknown key | 401 | `Bearer error="invalid_token"` |
 | Keys unreachable and none cached | 503 | none (`Retry-After: 5`) |
+
+A refused WebSocket handshake is closed before it is accepted: with code `1008` (policy violation)
+for a missing or invalid token, and `1013` (try again later) when the keys are unreachable. Clients
+see the handshake fail with HTTP 403.
 
 ___
 

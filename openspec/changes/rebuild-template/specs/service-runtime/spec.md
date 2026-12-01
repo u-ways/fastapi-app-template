@@ -183,6 +183,10 @@ return 401 with `WWW-Authenticate: Bearer`. An invalid token SHALL return 401 wi
 - **WHEN** a developer adds a route that is not on the allow-list and a client calls it without a token
 - **THEN** the response is 401
 
+#### Scenario: WebSocket handshake without a token
+- **WHEN** a developer adds a WebSocket route and a client opens it without a valid token
+- **THEN** the handshake is closed before it is accepted, with code 1008 (or 1013 when no signing keys can be fetched)
+
 ### Requirement: Tokens are validated against the issuer's keys and claims
 The service SHALL accept a token only if all of the following hold:
 - it is signed by a key from the issuer's JWKS, selected by `kid`;
@@ -223,11 +227,16 @@ one per 30 seconds.
 
 ### Requirement: Identity provider outages are not reported as bad credentials
 When signing keys cannot be fetched and none are cached, the service SHALL answer a request that
-needs authentication with 503 and SHALL NOT answer 401.
+needs authentication with 503 and SHALL NOT answer 401. When keys are cached, they SHALL keep
+serving during an outage, and after a failed fetch the next attempt SHALL wait 5 seconds.
 
 #### Scenario: JWKS unreachable
 - **WHEN** the JWKS endpoint is unreachable, no keys are cached and a client presents a token
 - **THEN** the response is 503
+
+#### Scenario: Outage with stale keys
+- **WHEN** the cached keys are older than `AUTH_JWKS_CACHE_SECONDS`, the JWKS endpoint is unreachable and 20 valid tokens arrive within 5 seconds
+- **THEN** every request is answered 200 and the JWKS endpoint receives one request
 
 ### Requirement: Anonymous allow-list for operational endpoints
 The service SHALL serve these exact paths without authentication: `/health`, `/health/liveness`,

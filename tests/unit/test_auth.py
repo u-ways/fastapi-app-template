@@ -1,5 +1,6 @@
 """Tests for bearer authentication: the JWKS cache, token validation and the middleware."""
 
+import asyncio
 import base64
 import json
 import time
@@ -10,10 +11,20 @@ import httpx
 import jwt
 import pytest
 import respx
+from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
+from starlette.websockets import WebSocketDisconnect
 
-from app.auth import AuthenticationMiddleware, JwksCache
+from app.auth import (
+    FAILED_FETCH_BACKOFF_SECONDS,
+    WS_POLICY_VIOLATION,
+    WS_TRY_AGAIN_LATER,
+    AuthenticationMiddleware,
+    CurrentPrincipal,
+    JwksCache,
+)
+from app.clients import HttpClients
 from app.main import create_app
 from app.settings import Settings
 from tests.support.apps import anonymous_settings
@@ -158,6 +169,93 @@ def test_should_keep_stale_keys_when_a_refresh_fails(idp: respx.MockRouter) -> N
         now[0] += 1000
         response = client.get("/greetings/a", headers=bearer(mint()))
     assert response.status_code == 200, "cached keys keep working during an outage"
+
+
+def test_should_back_off_between_failed_refreshes(idp: respx.MockRouter) -> None:
+    route = idp.get(JWKS_URL).mock(
+        side_effect=[httpx.Response(200, json=jwks(RSA_KEY)), *[httpx.ConnectError("down")] * 5]
+    )
+    app = create_app(auth_settings(auth_jwks_cache_seconds=300))
+    now = [0.0]
+    app.state.token_verifier.cache.clock = lambda: now[0]
+    with TestClient(app) as client:
+        client.get("/greetings/a", headers=bearer(mint()))
+        now[0] += 301  # the keys are stale and the issuer is down
+        codes = [client.get("/greetings/a", headers=bearer(mint())).status_code for _ in range(20)]
+        assert route.call_count == 2, "one failed refresh, then the stale keys serve without fetching"
+        now[0] += FAILED_FETCH_BACKOFF_SECONDS
+        codes += [client.get("/greetings/a", headers=bearer(mint())).status_code for _ in range(20)]
+    assert codes == [200] * 40, "every request is served with the stale keys"
+    assert route.call_count == 3, "at most one fetch per back-off window"
+
+
+@pytest.mark.anyio
+async def test_should_serve_cached_keys_while_a_refresh_is_in_flight(idp: respx.MockRouter) -> None:
+    release = asyncio.Event()
+    hanging = asyncio.Event()
+    fetches: list[httpx.Request] = []
+
+    async def issuer(request: httpx.Request) -> httpx.Response:
+        fetches.append(request)
+        if len(fetches) > 1:
+            hanging.set()
+            await release.wait()  # the second fetch hangs until released
+        return httpx.Response(200, json=jwks(RSA_KEY))
+
+    idp.get(JWKS_URL).mock(side_effect=issuer)
+    clients = HttpClients()
+    clients.start()
+    cache = JwksCache(auth_settings(auth_jwks_cache_seconds=300), clients, clock=lambda: now[0])
+    now = [0.0]
+    try:
+        await cache.key_for(RSA_KEY.kid)
+        now[0] += 301
+        refresh = asyncio.create_task(cache.key_for(RSA_KEY.kid))
+        await asyncio.wait_for(hanging.wait(), timeout=1)
+        key = await asyncio.wait_for(cache.key_for(RSA_KEY.kid), timeout=1)
+        assert key.key_id == RSA_KEY.kid, "the cached key answers without waiting for the slow fetch"
+        release.set()
+        await refresh
+    finally:
+        await clients.close()
+
+
+def websocket_app(**overrides: Any) -> FastAPI:
+    app = create_app(auth_settings(**overrides))
+
+    @app.websocket("/ws")
+    async def echo(websocket: WebSocket, principal: CurrentPrincipal) -> None:
+        await websocket.accept()
+        await websocket.send_text(str((principal or {}).get("sub")))
+        await websocket.close()
+
+    return app
+
+
+def test_should_refuse_a_websocket_without_a_token(idp: respx.MockRouter) -> None:
+    with TestClient(websocket_app()) as client:
+        with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect("/ws"):
+            pass
+        with pytest.raises(WebSocketDisconnect) as invalid, client.websocket_connect("/ws", headers=bearer("x")):
+            pass
+    assert refused.value.code == WS_POLICY_VIOLATION, "no token closes the handshake as a policy violation"
+    assert invalid.value.code == WS_POLICY_VIOLATION, "an invalid token too"
+
+
+def test_should_accept_a_websocket_with_a_valid_token(idp: respx.MockRouter) -> None:
+    with TestClient(websocket_app()) as client, client.websocket_connect("/ws", headers=bearer(mint())) as ws:
+        assert ws.receive_text() == "client-a", "the handler sees the principal"
+
+
+def test_should_ask_websockets_to_retry_when_the_keys_are_unreachable(idp: respx.MockRouter) -> None:
+    idp.get(JWKS_URL).mock(side_effect=httpx.ConnectError("down"))
+    with (
+        TestClient(websocket_app()) as client,
+        pytest.raises(WebSocketDisconnect) as refused,
+        client.websocket_connect("/ws", headers=bearer(mint())),
+    ):
+        pass
+    assert refused.value.code == WS_TRY_AGAIN_LATER, "an IdP outage asks the client to try again later"
 
 
 @pytest.mark.parametrize("path", ["/healthz", "/health/", "/metricsx", "/greetings/alice"])
