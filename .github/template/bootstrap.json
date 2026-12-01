@@ -1,0 +1,46 @@
+{
+  "template_repository": "u-ways/fastapi-app-template",
+  "template_name": "fastapi-app-template",
+  "template_owner": "u-ways",
+  "template_description": "A production-ready FastAPI service with health checks, JWT authentication, telemetry and a hardened container image",
+  "replace_in": [
+    "pyproject.toml",
+    "uv.lock",
+    "src/app/__init__.py",
+    "justfile",
+    "compose.yaml",
+    "requests.http",
+    ".env.example",
+    "AGENTS.md",
+    "SECURITY.md",
+    "docs/**/*.md",
+    ".github/CODEOWNERS",
+    ".github/ISSUE_TEMPLATE/*.yml",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    ".vscode/*.json"
+  ],
+  "render": {
+    "README.md": ".github/template/README.md.tmpl"
+  },
+  "delete": [
+    ".github/template/",
+    ".github/workflows/BOOTSTRAP.yml",
+    ".github/workflows/TEMPLATE.yml",
+    ".github/workflows/ONBOARDING.yml",
+    ".github/rulesets/template-checks.json",
+    "scripts/bootstrap.py",
+    "tests/unit/test_bootstrap.py",
+    "docs/adr/006-bootstrap-generated-repositories-with-a-first-run-workflow.md",
+    "docs/adr/007-start-on-a-fresh-history.md",
+    "openspec/"
+  ],
+  "reset": {
+    ".project-version": "0.1.0"
+  },
+  "allowed_leftovers": [
+    { "glob": "README.md", "pattern": "Created from \\[fastapi-app-template v[0-9A-Za-z.-]+\\]\\(https://github\\.com/u-ways/fastapi-app-template\\)" },
+    { "glob": "LICENSE", "pattern": "^Copyright \\(c\\) 2024-2026 u-ways$" },
+    { "glob": "**", "pattern": "u-ways/oss-security-workflows" },
+    { "glob": "docs/adr/*.md", "pattern": "^\\| [^|]+ \\| [^|]+ \\| @u-ways \\| @u-ways \\|" }
+  ]
+}

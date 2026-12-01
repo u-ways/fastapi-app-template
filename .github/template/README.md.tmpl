@@ -1,0 +1,53 @@
+# $name
+
+[![CI](https://github.com/$repo/actions/workflows/CI.yml/badge.svg)](https://github.com/$repo/actions/workflows/CI.yml)
+
+## Overview
+
+$description
+
+A FastAPI service with a health contract, JWT bearer authentication, OpenTelemetry, Prometheus
+metrics, one wide-event log line per request and a hardened, non-root container image. Everything runs
+through `just`, and CI runs the same recipes.
+
+## Quick start
+
+```sh
+just setup                  # install Python and the locked dependencies, enable the git hooks
+just check                  # format, lint, types, OpenAPI drift and the unit tier
+just test-integration-app   # black-box tests against the service and a stub identity provider
+just build-image test-image # build the image and run the tests against it
+just deploy-app             # start the app, a stub identity provider and a telemetry dashboard
+just mint-token             # print a token the local app accepts
+just undeploy-app           # stop the local stack
+```
+
+## Project structure
+
+```text
+src/app/           the service: settings, app factory, health, auth, telemetry, metrics, demo routes
+tests/unit/        in-process tests and repository contract tests (coverage gate 85%)
+tests/integration/ black-box tests against a process or the image
+scripts/           small scripts the recipes call
+docs/              guides, ADRs and the committed OpenAPI document
+.github/           workflows, the toolchain action, rulesets and community files
+```
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [TEMPLATE.md](docs/TEMPLATE.md) | what the bootstrap changed and the customisation checklist |
+| [CONTRIBUTING.md](docs/CONTRIBUTING.md) | prerequisites, conventions, recipes and editor set-up |
+| [CONFIGURATION.md](docs/CONFIGURATION.md) | every environment variable |
+| [AUTHENTICATION.md](docs/AUTHENTICATION.md) | bearer tokens, keys and local tokens |
+| [OBSERVABILITY.md](docs/OBSERVABILITY.md) | health, logs, traces and metrics |
+| [OPENAPI.md](docs/OPENAPI.md) | the committed API document and Pages |
+| [IMAGE.md](docs/IMAGE.md) | the container image and the local stack |
+| [RELEASING.md](docs/RELEASING.md) | versions, tags and releases |
+| [adr/](docs/adr/README.md) | architecture decision records |
+| [api/openapi.json](docs/api/openapi.json) | the OpenAPI document |
+
+___
+
+Created from [fastapi-app-template v$template_version](https://github.com/u-ways/fastapi-app-template).
