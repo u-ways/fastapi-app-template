@@ -625,6 +625,39 @@ def test_should_extract_the_uv_version_like_setup_env(tmp_path: Path) -> None:
     assert output.read_text() == f"uv={pinned.group(1)}\n", "setup-env reads the Dockerfile's uv pin"
 
 
+def test_should_install_just_from_a_checksum_verified_archive(tmp_path: Path) -> None:
+    action = yaml.safe_load((ROOT / ".github" / "actions" / "setup-env" / "action.yml").read_text())
+    (step,) = [s for s in action["runs"]["steps"] if s.get("name") == "Install just"]
+    assert "uses" not in step, "no third-party action downloads just unverified"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", step["env"]["JUST_VERSION"]), "one exact just version"
+    pins = dict(re.findall(r"target=([\w-]+) sha256=([0-9a-f]+) ;;", step["run"]))
+    assert set(pins) == {
+        "x86_64-unknown-linux-musl",
+        "aarch64-unknown-linux-musl",
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+    }, "a pinned build for each runner OS and architecture"
+    assert all(re.fullmatch(r"[0-9a-f]{64}", digest) for digest in pins.values()), "each pin is a SHA-256"
+    # A tampered archive fails the step before anything is extracted.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in ("bash", "mkdir", "cut", "tar", "rm", "sha256sum", "cat"):
+        found = shutil.which(tool)
+        if found:
+            (bin_dir / tool).symlink_to(found)
+    (bin_dir / "curl").write_text(
+        '#!/usr/bin/env bash\nwhile [ "$1" != --output ]; do shift; done; echo tampered > "$2"\n'
+    )
+    (bin_dir / "curl").chmod(0o755)
+    output = tmp_path / "path"
+    env = {"PATH": str(bin_dir), "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64", "RUNNER_TEMP": str(tmp_path),
+           "GITHUB_PATH": str(output), "JUST_VERSION": step["env"]["JUST_VERSION"]}  # fmt: skip
+    result = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True, check=False)
+    assert result.returncode != 0, "a checksum mismatch fails the step"
+    assert "not the pinned" in result.stdout, result.stdout
+    assert not output.exists(), "nothing is added to PATH"
+
+
 def ruleset(name: str) -> dict[str, Any]:
     data: dict[str, Any] = json.loads(read_text(f".github/rulesets/{name}"))
     return data

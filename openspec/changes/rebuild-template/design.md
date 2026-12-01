@@ -609,7 +609,8 @@ dashboards.
   - reads the uv version from the `Dockerfile`'s `FROM ghcr.io/astral-sh/uv:<v>@` line;
   - runs setup-uv (cache disabled, Python from `.python-version` unless the `install-python` input
     is `"false"`);
-  - runs setup-just with `just-version: 1.59.0`.
+  - downloads the just 1.59.0 release archive for the runner's OS and architecture and checks it
+    against a SHA-256 pinned next to the version (no third-party action downloads it unverified).
 
 | Job (check name) | Needs | Runs | Permissions | Timeout |
 |---|---|---|---|---|
@@ -698,8 +699,8 @@ three cases: no tag, tag present, and tag appearing between the checks.
   shell is the system `/bin/bash` 3.2.
 - Both jobs set `timeout-minutes: 30`. The runner contract test allows `macos-26` only in this
   file.
-- If setup-uv or setup-just does not work inside the container, the job downloads the same pinned
-  release archives and checks them against the checksums the releases publish.
+- just is always installed from its release archive, checked against a pinned SHA-256; the Ubuntu
+  container installs `curl` for that download.
 
 Issue #2 asked for onboarding that works on Ubuntu 22.04 and macOS; this workflow is how the
 template keeps proving it. The bootstrap deletes it, because a weekly macOS job is a cost a
@@ -1169,7 +1170,7 @@ Contract tests check the cross-file agreements that are marked.
 | Swagger UI / ReDoc assets | swagger-ui-dist 5.36.0 / redoc 2.5.4 (jsDelivr) | `src/app/docs.py` constants |
 | actions/checkout | v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1` | workflows |
 | astral-sh/setup-uv | v10.4.0 `1db35dd8eee11c5894872e0b383ae6c406cf738d` | `setup-env` |
-| extractions/setup-just | v4.0.0 `53165ef7e734c5c07cb06b3c8e7b647c5aa16db3` | `setup-env` |
+| just release archives | 1.59.0, one SHA-256 per runner OS and architecture | `setup-env` (contract test checks the format) |
 | docker/login-action | v4.8.0 `8aa5831fb8d48d8f76594c7ddde61ae58019f550` | workflows |
 | actions/upload-artifact / download-artifact | v7.0.2 `cf430e030ddbb5b0abf93d22962f4752f3646cd9` / v8.0.2 `9000827ccba6bdab643e8b6fd33ac0654aef8333` | workflows |
 | actions/attest-build-provenance | v4.2.2 `4d101475d8b20a2381f78447822ac1eab6504dd8` | `CI.yml` |

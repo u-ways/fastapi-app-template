@@ -29,7 +29,38 @@ runs:
       if: ${{ inputs.install-python == 'true' }}
       shell: bash
       run: uv python install
+    # just runs every recipe, including those that hold write tokens, so its release archive is
+    # checked against a pinned SHA-256 (from the release's SHA256SUMS). Dependabot cannot bump these
+    # pins: change the version and all four checksums together (a contract test checks the format).
     - name: Install just
-      uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-      with:
-        just-version: 1.59.0
+      shell: bash
+      env:
+        JUST_VERSION: "1.59.0"
+      run: | # zizmor: ignore[github-env] only the fixed runner-temp directory reaches GITHUB_PATH
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) target=x86_64-unknown-linux-musl sha256=409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e ;;
+          Linux-ARM64) target=aarch64-unknown-linux-musl sha256=23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d ;;
+          macOS-ARM64) target=aarch64-apple-darwin sha256=6574cea774ed4cae12e24b6aa11857de33e80dab4667cf628fd5840df96a2a9d ;;
+          macOS-X64) target=x86_64-apple-darwin sha256=036ead9df9bc31dbae9934ae3b4236ed124d0bafcffd33439460ae084d5c9cb7 ;;
+          *)
+            echo "::error title=setup-env::no pinned just build for $RUNNER_OS-$RUNNER_ARCH"
+            exit 1
+            ;;
+        esac
+        archive="just-$JUST_VERSION-$target.tar.gz"
+        dir="$RUNNER_TEMP/just-$JUST_VERSION"
+        mkdir -p "$dir"
+        curl --fail --silent --show-error --location --retry 3 --output "$dir/$archive" \
+          "https://github.com/casey/just/releases/download/$JUST_VERSION/$archive"
+        if command -v sha256sum >/dev/null 2>&1; then
+          actual=$(sha256sum "$dir/$archive" | cut -d ' ' -f 1)
+        else
+          actual=$(shasum -a 256 "$dir/$archive" | cut -d ' ' -f 1)
+        fi
+        if [ "$actual" != "$sha256" ]; then
+          echo "::error title=setup-env::$archive has SHA-256 $actual, not the pinned $sha256"
+          exit 1
+        fi
+        tar -xzf "$dir/$archive" -C "$dir" just
+        rm "$dir/$archive"
+        echo "$dir" >> "$GITHUB_PATH"
