@@ -1,0 +1,6 @@
+{
+  "argv": [
+    "team=payments",
+    "owners=alice Alice @bob ALICE"
+  ]
+}

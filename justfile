@@ -349,6 +349,12 @@ configure-repository:
 render-workload *args:
     @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render workload "$@"
 
+# Set the owning team and the default code owners: just set-owner team=<team> owners="<login> [<login> ...]".
+[group('platform')]
+[positional-arguments]
+set-owner *args:
+    {{uvr}} python -m scripts.platform_integration.ownership "$@"
+
 # >>> template-only
 # Bootstrap this template in place: just bootstrap-template name=<repo> owner=<owner> description=<text> code-owner=<login>.
 [group('template')]

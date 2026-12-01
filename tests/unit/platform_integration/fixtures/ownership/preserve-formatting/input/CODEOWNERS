@@ -1,0 +1,5 @@
+# Owners, with Windows line endings.
+
+  *	@old	@older	# the team
+/docs/  @writers  # docs
+*.sql @example-org/dba
