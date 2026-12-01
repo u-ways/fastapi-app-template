@@ -67,14 +67,15 @@ def parse_owners(text: str) -> list[str]:
 
 
 def _round_trip(text: str) -> tuple[YAML, Any]:
-    yaml = YAML()
-    yaml.preserve_quotes = True
-    yaml.width = 4096
-    yaml.explicit_start = text.lstrip().startswith("---")
+    """Parse with ruamel's round-trip mode, which builds only plain YAML types and keeps comments."""
+    editor = YAML(typ="rt")
+    editor.preserve_quotes = True
+    editor.width = 4096
+    editor.explicit_start = text.lstrip().startswith("---")
     _, guessed_indent, guessed_offset = load_yaml_guess_indent(text)
     indent, offset = guessed_indent or 2, guessed_offset or 0
-    yaml.indent(mapping=indent, sequence=indent + offset, offset=offset)
-    return yaml, yaml.load(text)
+    editor.indent(mapping=indent, sequence=indent + offset, offset=offset)
+    return editor, editor.load(text)
 
 
 def _scalar_end(line: str, start: int) -> int | None:
@@ -103,7 +104,7 @@ def edit_catalog(text: str, team: str) -> str:
     When `spec.owner` is missing or spans lines, the entity is dumped round-trip instead, which keeps
     comments, key order and quoting.
     """
-    yaml, data = _round_trip(text)
+    editor, data = _round_trip(text)
     spec = data.get("spec") if isinstance(data, CommentedMap) else None
     if not isinstance(spec, CommentedMap):
         raise common.PlatformError(f"{CATALOG} has no spec mapping to hold the owner")
@@ -119,7 +120,7 @@ def edit_catalog(text: str, team: str) -> str:
             return "".join(lines)
     spec["owner"] = owner
     buffer = io.StringIO()
-    yaml.dump(data, buffer)
+    editor.dump(data, buffer)
     return buffer.getvalue()
 
 
