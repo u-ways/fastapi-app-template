@@ -1,0 +1,64 @@
+name: "Onboarding"
+
+# Proves that a new contributor needs only uv and just: `just setup` then `just check` on a clean
+# Ubuntu 22.04 without Python, and on macOS with the system bash 3.2. Template only; never required.
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ubuntu:
+    name: Ubuntu 22.04
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    container:
+      image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install git, jq and certificates
+        run: apt-get update && apt-get install --yes --no-install-recommends git ca-certificates jq
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Confirm there is no Python
+        run: if command -v python3; then echo "::error::python3 is already installed"; exit 1; fi
+      - name: Install uv and just
+        uses: ./.github/actions/setup-env
+        with:
+          install-python: "false"
+      - name: Set up
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && just setup
+      - name: Check
+        run: just check
+
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv and just
+        uses: ./.github/actions/setup-env
+        with:
+          install-python: "false"
+      - name: Use the system bash 3.2 for recipes
+        run: echo /bin >> "$GITHUB_PATH"
+      - name: Show the recipe shell
+        run: command -v bash && bash --version | head -n 1
+      - name: Set up
+        run: just setup
+      - name: Check
+        run: just check
