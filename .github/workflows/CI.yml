@@ -100,7 +100,7 @@ jobs:
       contents: read
       pull-requests: write
       security-events: write
-    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@92c29d8a4eaa907d66f20a4f49b594196755637f # main: re-pin to the first release before merging
+    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@e9683f08fd9b5379994688a8637b8f376bb00988 # v1.0.0
     with:
       image: ${{ needs.build.outputs.image-ref }}
       image-artifact: image

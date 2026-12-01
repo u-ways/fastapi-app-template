@@ -185,7 +185,7 @@ save-image:
     mkdir -p build/images
     {{runtime}} save --output build/images/image.tar {{quote(image_id)}}
 
-# Load build/images/image.tar and fail unless its image ID is EXPECTED_IMAGE_ID (and SCANNED_IMAGE_ID when set).
+# Load build/images/image.tar and fail unless its image ID is EXPECTED_IMAGE_ID (and SCANNED_IMAGE_ID when passed).
 [group('image')]
 load-image:
     #!/usr/bin/env bash
@@ -193,6 +193,11 @@ load-image:
     expected="${EXPECTED_IMAGE_ID:-$({{runtime}} image inspect --format '{{{{.Id}}' {{quote(image_id)}} 2>/dev/null || true)}"
     if [ -z "$expected" ]; then
         echo "error: set EXPECTED_IMAGE_ID to the image ID the tar must hold" >&2
+        exit 1
+    fi
+    # CI passes SCANNED_IMAGE_ID from the security workflow; empty there means the scanned ID is unknown.
+    if [ -n "${SCANNED_IMAGE_ID+passed}" ] && [ -z "$SCANNED_IMAGE_ID" ]; then
+        echo "error: SCANNED_IMAGE_ID is empty, so the scanned image cannot be compared; check the security workflow's image-id output" >&2
         exit 1
     fi
     {{runtime}} load --input build/images/image.tar

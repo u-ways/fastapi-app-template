@@ -411,6 +411,8 @@ def test_should_publish_compose_ports_on_loopback_only() -> None:
 
 WORKFLOWS = ROOT / ".github" / "workflows"
 _SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+# An unreleased dependency may pin a main commit, but only with a link to the issue that tracks re-pinning.
+_MAIN_WITH_ISSUE = re.compile(r"^main\b.*(?:/issues/\d+|#\d+)")
 _JUST_STEP = re.compile(r'^just [a-z][a-z0-9-]*(?: [A-Za-z0-9_.=-]+)*(?: >> "\$GITHUB_(?:OUTPUT|STEP_SUMMARY)")?$')
 CONCURRENCY_GROUP = (
     "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-"
@@ -452,7 +454,7 @@ def uses_problems(path: Path) -> list[str]:
             comment = line.split("#", 1)[1].strip() if "#" in line else ""
             if not _SHA_PIN.match(uses):
                 problems.append(f"{path.name}: {where} uses {uses}, which is not pinned to a commit SHA")
-            elif not (re.match(r"^v\d", comment) or re.match(r"^main\b.*re-pin", comment)):
+            elif not (re.match(r"^v\d", comment) or _MAIN_WITH_ISSUE.match(comment)):
                 problems.append(f"{path.name}: {where} needs a '# v…' version comment")
     return problems
 
@@ -476,6 +478,23 @@ def test_should_name_an_unpinned_action_with_its_file_and_step(tmp_path: Path) -
     (tmp_path / "CI.yml").write_text(text)
     problems = uses_problems(tmp_path / "CI.yml")
     assert "CI.yml: step 'Check out' uses actions/checkout@v7, which is not pinned to a commit SHA" in problems
+
+
+@pytest.mark.parametrize(
+    ("comment", "accepted"),
+    [
+        ("v1.0.0", True),
+        ("main: re-pin to the first release (https://github.com/example-org/example/issues/7)", True),
+        ("main: re-pin to the first release (#7)", True),
+        ("main: re-pin to the first release before merging", False),
+        ("main", False),
+    ],
+)
+def test_should_accept_a_main_pin_only_with_a_tracking_issue(tmp_path: Path, comment: str, accepted: bool) -> None:
+    text = re.sub(r"(security\.yml@[0-9a-f]{40}) # .*", rf"\1 # {comment}", (WORKFLOWS / "CI.yml").read_text())
+    (tmp_path / "CI.yml").write_text(text)
+    problems = uses_problems(tmp_path / "CI.yml")
+    assert (problems == []) is accepted, f"'# {comment}' is {'accepted' if accepted else 'rejected'}: {problems}"
 
 
 def job_problems(name: str, data: dict[str, Any]) -> list[str]:

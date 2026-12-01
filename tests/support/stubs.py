@@ -37,12 +37,14 @@ if [ -n "$jq_expr" ]; then jq -r "$jq_expr" < "$file"; else cat "$file"; fi
 """
 
 _RECORDER = r"""#!/usr/bin/env bash
-# {name} stub: records the call; `buildx imagetools inspect` prints $STUB_DIR/digest.
+# {name} stub: records the call; `buildx imagetools inspect` prints $STUB_DIR/digest and
+# `image inspect` prints $STUB_DIR/image-id.
 printf '{name} %s\n' "$*" >> "$STUB_DIR/calls"
 if [ "$1 $2 $3" = "buildx imagetools inspect" ]; then
     if [ -f "$STUB_DIR/missing-image" ]; then echo "not found" >&2; exit 1; fi
     cat "$STUB_DIR/digest" 2>/dev/null || echo sha256:0000
 fi
+if [ "$1 $2" = "image inspect" ]; then cat "$STUB_DIR/image-id" 2>/dev/null; fi
 exit 0
 """
 
