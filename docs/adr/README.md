@@ -19,6 +19,7 @@ Template-only ADRs:
 
 | ADR | Decision | Status |
 |---|---|---|
+| [006](006-bootstrap-generated-repositories-with-a-first-run-workflow.md) | Bootstrap generated repositories with a first-run workflow | Accepted |
 | [007](007-start-on-a-fresh-history.md) | Start the rebuild on a fresh history | Accepted |
 
 > [!NOTE]
