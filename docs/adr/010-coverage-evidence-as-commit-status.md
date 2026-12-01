@@ -23,6 +23,10 @@ figure it can read for that identity, both stable over time.
 - A separate `Coverage` job, the only job with `statuses: write`, installs only `just` and publishes
   the record with a standard-library script as the commit status `coverage`
   (`coverage=NN.NN% minimum=MM%`, `success` or `failure`). Forks and merge groups publish nothing.
+- `Validate` runs untrusted code (tests and dev dependencies), so `Coverage` takes only the figure
+  from the record: the commit and repository come from its own run and must match the record, and the
+  minimum comes from the checkout. Readers accept only statuses that `github-actions[bot]` posted from
+  a `CI.yml` run for the same SHA.
 
 ## Reasons
 
@@ -41,7 +45,8 @@ figure it can read for that identity, both stable over time.
 the figure matches `just check` exactly.
 
 **Negative:** anonymous reads are limited to 60 requests an hour; GitHub keeps every status, so a
-re-run adds a newer one that readers must prefer.
+re-run adds a newer one that readers must prefer. The figure is measured by the run's own tests, so a
+compromised test run could still overstate the coverage of the commit it tested, though of no other.
 
 **Neutral:** the template gate (85%) and the platform minimum (80%) differ; each side applies its own
 to the same figure.

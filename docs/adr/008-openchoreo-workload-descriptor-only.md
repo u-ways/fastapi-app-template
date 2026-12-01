@@ -22,8 +22,8 @@ without breaking deployments to plain Kubernetes.
   placement and the per-environment identity settings `OIDC_ISSUER` and `OIDC_JWKS_URL`.
 - The descriptor is validated twice: `just check` validates it against a JSON Schema transcribed
   from the `occ` v1.3.3 descriptor structs with unknown keys rejected, plus the contract rules (one
-  endpoint, no URL or `host:port` literal, secrets only through `secretKeyRef`, fixed switches,
-  audience equal to the name, schema file present); `just render-workload` and
+  endpoint, each variable once, no URL or `host:port` literal, secrets only through `secretKeyRef`,
+  fixed switches, audience equal to the name, schema file present); `just render-workload` and
   `just check-manifests` convert it with the pinned `occ` container, offline.
 - Platform-owned objects never live in the repository.
 
@@ -42,14 +42,18 @@ without breaking deployments to plain Kubernetes.
 mistakes fail `just check` before a release exists.
 
 **Negative:** the transcribed schema must be re-checked when the platform moves to a newer OpenChoreo
-release, together with the `occ` pin.
+release, together with the `occ` pin. The single `external` endpoint also serves `/metrics` without
+authentication, so the platform's external route must not forward `/metrics`
+([Platform integration](../PLATFORM.md#openchoreo)).
 
 **Neutral:** the descriptor is ignored on plain Kubernetes, where `deploy/kubernetes/` applies
 instead (ADR 009).
 
 ## Work needed
 
-- Bump the `occ` pin and the schema together with the platform's OpenChoreo release.
+- Bump the `occ` pin and the schema together with the platform's OpenChoreo release; a pin test fails
+  when the schema names another `occ` release.
+- Serve metrics on a separate container port that no route exposes, and point the PodMonitor at it.
 
 ## Related documents
 

@@ -24,7 +24,7 @@ Kubernetes cluster without it.
 | Settings in `workload.yaml` | `FAULT_EVERY="0"`, `METRICS_ENABLED="true"`, `OIDC_AUDIENCE=<app>` |
 | Settings the platform supplies | `OIDC_ISSUER` and `OIDC_JWKS_URL`, per environment |
 | Settings the platform may override | `FAULT_EVERY`, per environment or release, for drills |
-| Metrics | `GET /metrics` on `http`: `http_requests_total{method,route,status}`, `http_request_duration_seconds{method,route}`, `app_build_info{version,revision}` ([Observability](OBSERVABILITY.md#metrics)) |
+| Metrics | `GET /metrics` on `http`, anonymous: `http_requests_total{method,route,status}`, `http_request_duration_seconds{method,route}`, `app_build_info{version,revision}` ([Observability](OBSERVABILITY.md#metrics)); the external route must not forward it ([OpenChoreo](#openchoreo)) |
 | Release identity | the full commit SHA: image tag, `commit-sha` annotation, `/health` `metadata.buildSha` |
 | Coverage | commit status `coverage` and `coverage-record.json` in the `test-reports` artefact |
 | Ownership | `catalog-info.yaml` `spec.owner` and the `*` rule of `.github/CODEOWNERS`; the portal shows the owner `osp` sets on the Component |
@@ -50,6 +50,14 @@ same in every environment:
 - `METRICS_ENABLED="true"`, a prerequisite of canary analysis that must stay `true`;
 - `OIDC_AUDIENCE`, set to the app name (see [Identity settings](#identity-settings)).
 
+> [!WARNING]
+> The `http` endpoint is the only port, so it also serves `GET /metrics` without authentication
+> (next to `/docs` and `/openapi.json`, which are public on purpose). With `external` visibility,
+> the platform's external route must not forward `/metrics` (a path deny or an allow-list on the
+> gateway); otherwise anyone can read the build version, per-route request and error rates and the
+> canary's state. Prometheus scrapes the pods directly and needs no route. Serving metrics on a
+> separate container port that no route exposes is a planned follow-up.
+
 The platform owns everything else. Its `osp` CLI creates the repository from this template, then the
 OpenChoreo Component and Workload through the OpenChoreo API: it converts `workload.yaml` (each env
 `name` becomes `key`), sets the image to `ghcr.io/<owner>/<repo>:<full commit SHA>` from this
@@ -67,9 +75,10 @@ staging and production.
 `just render-workload [image=<ref>]` converts the descriptor with the same `occ` release the platform
 pins, in a container without network access, and prints the Workload (default image: the `HEAD`
 image). `just check` validates the descriptor against the upstream format, rejecting unknown keys,
-which `occ` itself would silently ignore. It also rejects a second endpoint, a URL or `host:port`
-literal, a `*_TOKEN`, `*_PASSWORD` or `*_SECRET` variable without `secretKeyRef`, changed delivery
-switches and an audience other than the app name.
+which `occ` itself would silently ignore. It also rejects a second endpoint, a variable declared
+twice (`occ` keeps both entries and Kubernetes applies the last), a URL or `host:port` literal, a
+`*_TOKEN`, `*_PASSWORD` or `*_SECRET` variable without `valueFrom.secretKeyRef` or with a literal
+`value`, changed delivery switches and an audience other than the app name.
 
 To change a setting for one environment, override it in that environment's release binding
 (`ReleaseBinding.spec.workloadOverrides.container.env`), never in `workload.yaml`: for example
@@ -236,7 +245,7 @@ Coverage is published per commit, keyed by the same SHA, for the platform's cove
 
 | Read path | Where | Access | Lifetime |
 |---|---|---|---|
-| Commit status | `GET /repos/<owner>/<repo>/commits/<sha>/statuses`: the newest entry with `context` `coverage`; its description reads `coverage=87.42% minimum=85%` | anonymous | permanent |
+| Commit status | `GET /repos/<owner>/<repo>/commits/<sha>/statuses`: the newest entry with `context` `coverage` that CI posted (see below); its description reads `coverage=87.42% minimum=85%` | anonymous | permanent |
 | CI artefact | `test-reports` of the `CI.yml` run for the SHA: `coverage-record.json` (`schemaVersion` 1, with `repository`, `commit`, `coverage`, `minimum` and `generatedAt`) next to coverage.py's `coverage.json` | a token (`gh run download`) | 90 days |
 
 The figure is coverage.py's total for the `app` package over statements and branches (not line
@@ -246,6 +255,16 @@ otherwise; the platform applies its own minimum (80%) to the same figure. CI wri
 `Validate` (`just report-coverage`), even when the gate fails, and the separate `Coverage` job publishes
 it (`just publish-coverage`). Pull requests from forks and merge groups publish nothing, and a pull
 request whose token cannot write statuses (Dependabot) only warns.
+
+`Validate` runs the tests and every development dependency, so `Coverage` trusts only the figure in
+the record: it publishes on the commit and repository its own run tested (`EXPECTED_SHA` and
+`GITHUB_REPOSITORY` from the runner), refuses a record that names another commit or repository or
+holds a figure outside 0 to 100, and reads the minimum from the checked-out `pyproject.toml`.
+
+Anyone who can write to the repository can also post a `coverage` status, so a reader accepts only a
+status whose `creator.login` is `github-actions[bot]` and whose `target_url` is a run of this
+repository's CI: `GET /repos/<owner>/<repo>/actions/runs/<run id>` must report `path`
+`.github/workflows/CI.yml` and `head_sha` equal to the SHA.
 
 ## Canary drills
 
