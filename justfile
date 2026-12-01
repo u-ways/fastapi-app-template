@@ -12,6 +12,19 @@ uvr := "uv run --locked"
 # docker, or podman when docker is missing; CONTAINER_RUNTIME overrides both.
 runtime := env("CONTAINER_RUNTIME", `command -v docker >/dev/null 2>&1 && echo docker || echo podman`)
 
+# Tool images for the platform recipes, pinned by tag and digest (verified 2026-12-01). Bump deliberately
+# and re-run `just check-manifests`: occ must match the platform's OpenChoreo release (docs/PLATFORM.md).
+kustomize_image := "registry.k8s.io/kustomize/kustomize:v5.8.3@sha256:429eda4a1c76a7de458d0c4ca3ded9b5d764899ff6bdaeccc1d98b1b6ee873e4"
+kubeconform_image := "ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e"
+occ_image := "ghcr.io/openchoreo/openchoreo-cli:v1.3.3@sha256:998b3c763ceeb982b1e4ce0773ea4a37bfb7ce69dc7a7eab022ce07c30aff9a1"
+promtool_image := "quay.io/prometheus/prometheus:v3.15.1@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2"
+# Schemas for kubeconform, pinned to commits: Kubernetes, and the CRD catalogue (Argo Rollouts, Prometheus Operator).
+k8s_schema_version := "1.34.12"
+k8s_schema_url := "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/e62c03bd5a52fd34ff6ac28d083e2a300e0ae7c1/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json"
+crd_schema_url := "https://raw.githubusercontent.com/datreeio/CRDs-catalog/b50f3fbc45169a14b6d2d3f767b32fd96ef4a3fa/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+# The pins and the container runtime, as the environment of scripts/platform_integration.
+platform_tools := "CONTAINER_RUNTIME=" + quote(runtime) + " KUSTOMIZE_IMAGE=" + quote(kustomize_image) + " KUBECONFORM_IMAGE=" + quote(kubeconform_image) + " OCC_IMAGE=" + quote(occ_image) + " PROMTOOL_IMAGE=" + quote(promtool_image) + " K8S_SCHEMA_VERSION=" + quote(k8s_schema_version) + " K8S_SCHEMA_URL=" + quote(k8s_schema_url) + " CRD_SCHEMA_URL=" + quote(crd_schema_url)
+
 # List the recipes.
 default:
     @just --list
