@@ -243,7 +243,12 @@ class Stack:
     def _start_container(self, env: dict[str, str]) -> Service:
         assert self.image_id, "--target=image needs IMAGE_ID"
         assert self._network is not None
-        container = DockerContainer(self.image_id).with_network(self._network)
+        # The suite runs against a hardened container: read-only root, no capabilities, no privilege gain.
+        container = (
+            DockerContainer(self.image_id)
+            .with_network(self._network)
+            .with_kwargs(read_only=True, cap_drop=["ALL"], security_opt=["no-new-privileges"])
+        )
         for key, value in env.items():
             container.with_env(key, value)
         on_loopback(container, 8080)

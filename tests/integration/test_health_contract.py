@@ -1,5 +1,7 @@
 """The health contract, seen from outside."""
 
+import os
+
 import httpx
 
 from tests.support.stack import Service
@@ -10,7 +12,7 @@ def test_should_report_health_with_build_metadata(service: Service) -> None:
     body = response.json()
     assert response.status_code == 200, response.text
     assert body["status"] == "UP", "authentication on, no faults, no dependencies"
-    assert body["version"] == "DEV-SNAPSHOT", "the local build version"
+    assert body["version"] == os.environ.get("EXPECTED_VERSION", "DEV-SNAPSHOT"), "the build version"
     assert set(body["metadata"]) == {"buildSha", "buildDate"}, "build metadata"
     assert {c["name"] for c in body["checks"]} == {"authentication", "fault-injection"}, "built-in checks"
 
