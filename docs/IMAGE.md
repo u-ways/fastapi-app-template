@@ -22,6 +22,10 @@
 The build context is an allow-list (`.dockerignore`): only `pyproject.toml`, `uv.lock` and `src/` are
 sent, so a local `.env`, `.venv`, `build/` or `.git` never reaches a layer.
 
+All three bases are multi-architecture, and the builder finds the interpreter without naming an
+architecture, so `just build-image` works on `amd64` and `arm64` hosts (an Apple Silicon Mac, for
+example). CI builds and publishes `linux/amd64` only.
+
 > [!NOTE]
 > The runtime is distroless because the Debian slim Python base carried 82 high-severity findings
 > (none fixable) against the platform's admission limit of at most 3. The distroless base brings that

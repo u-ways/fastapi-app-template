@@ -18,7 +18,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /build
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv python install "${PYTHON_VERSION}" \
-    && cd /opt/python/cpython-*-linux-x86_64-gnu \
+    && cd /opt/python/cpython-*-linux-*-gnu \
     && rm -rf include share lib/pkgconfig lib/itcl* lib/tcl* lib/tk* lib/thread* lib/libtcl* \
         lib/python3*/test lib/python3*/idlelib lib/python3*/tkinter lib/python3*/turtledemo \
         lib/python3*/ensurepip lib/python3*/site-packages/pip* lib/python3*/lib-dynload/_tkinter*
