@@ -1,6 +1,7 @@
 """Helpers that build apps and settings for in-process tests."""
 
 import asyncio
+import json
 from typing import Any
 
 from app.health.models import Status
@@ -37,3 +38,9 @@ class StaticCheck:
         if self.hang:
             await asyncio.Event().wait()
         return self.status
+
+
+def wide_events(output: str) -> list[dict[str, Any]]:
+    """Return the wide events among captured JSON log lines."""
+    lines = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+    return [line for line in lines if line.get("event.type") == "wide_event"]

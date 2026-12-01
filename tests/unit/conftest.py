@@ -1,5 +1,6 @@
 """Shared fixtures for the unit tier: a clean environment for every test."""
 
+import logging
 import os
 from pathlib import Path
 
@@ -22,4 +23,6 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for name in SETTING_VARIABLES:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path)
+    # The test client (httpx2) logs every URL it calls; that is test output, not the service's logs.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     assert "AUTH_ENABLED" not in os.environ, "the environment is clean"

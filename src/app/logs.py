@@ -70,3 +70,6 @@ def configure_logging(level: str, service_name: str, service_version: str) -> No
         logger = logging.getLogger(name)
         logger.handlers.clear()
         logger.propagate = True
+    # httpx logs every outbound URL, query string included, at INFO.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(max(logging.WARNING, logging.getLevelNamesMapping()[level]))
