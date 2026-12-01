@@ -1,0 +1,39 @@
+schema: spec-driven
+
+context: |
+  fastapi-app-template is a public GitHub template repository for production-ready Python FastAPI
+  services. A generated repository must build, test, scan and publish green on its first push, with no
+  manual edits beyond the template bootstrap. It targets the oss-platform IDP (OpenChoreo, Gatekeeper
+  policies requiring non-root images, a commit-sha annotation and Argo Rollouts in production) but must
+  stay usable on any Kubernetes or plain container runtime.
+  Stack: latest stable Python and FastAPI, uv (pyproject + uv.lock), ruff, mypy (strict), pytest with
+  unit and integration tiers and a coverage gate, pydantic-settings for 12-factor config, JWT bearer
+  auth validated against a JWKS URL (health and docs paths anonymous), OpenTelemetry traces/metrics/logs
+  over OTLP, one structured "wide event" log line per request, /health (UP/WARN/DOWN, version, build
+  metadata) and /health/liveness. Container: uv multi-stage build, non-root UID 65534, OCI labels,
+  HEALTHCHECK, primary tag = git SHA, second tag = .project-version; built once and promoted.
+  CI calls u-ways/oss-security-workflows security.yml and gates on its Result job; releases are vX.Y.Z
+  tags; API docs publish to GitHub Pages via actions/deploy-pages.
+  Conventions: just is the only command surface (recipes named [verb]-[noun], default lists recipes),
+  CI runs just recipes only, ADRs in docs/adr/NNN-kebab.md, British English, Conventional Commits,
+  squash-merged PRs with a What/Why/How/Test description, rulesets kept as code in .github/rulesets.
+rules:
+  proposal:
+    - State the problem, the outcome, and what is explicitly out of scope.
+    - Cite only public, verifiable sources (upstream docs, release notes, CVEs); never private or internal material.
+  design:
+    - Record each significant decision with the alternatives considered and why they lost.
+    - Name exact versions and pin them in one place.
+  specs:
+    - Use SHALL/MUST for requirements; every requirement has at least one WHEN/THEN scenario that a test or check can prove.
+  tasks:
+    - Use checkbox tasks (- [ ] N.M) small enough for one focused commit each.
+    - Every task ends with the repo's just check recipe green; add or update the test that proves the scenario.
+operations:
+  apply:
+    guidance:
+      - Run just check before marking a task complete, and keep the change's tasks.md ticked as you go.
+      - Commits follow Conventional Commits, are signed, and carry no AI attribution.
+  archive:
+    guidance:
+      - Archive only after the implementation PR is green; the archive commit goes in the same PR.
