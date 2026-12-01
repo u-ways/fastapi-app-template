@@ -1,0 +1,48 @@
+name: "Template"
+
+# Proves on every change that a repository generated from the template bootstraps and stays green.
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  template-bootstrap:
+    name: Template Bootstrap
+    if: ${{ github.repository == 'u-ways/fastapi-app-template' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the toolchain
+        uses: ./.github/actions/setup-env
+      - name: Copy the template into a fresh repository
+        run: |
+          sample="$RUNNER_TEMP/sample"
+          mkdir -p "$sample"
+          git ls-files -z | xargs -0 cp --parents --target-directory "$sample"
+          cd "$sample"
+          git init --quiet --initial-branch main
+          git add --all
+          git -c user.name=template-check -c user.email=template-check@users.noreply.github.com \
+            commit --quiet --message "chore: copy the template"
+      - name: Bootstrap the copy
+        working-directory: ${{ runner.temp }}/sample
+        run: just bootstrap-template name=sample-service owner=example-org description="Sample service"
+      - name: Check the bootstrapped copy
+        working-directory: ${{ runner.temp }}/sample
+        run: just check
+      - name: Build and test the bootstrapped image
+        working-directory: ${{ runner.temp }}/sample
+        run: just build-image test-image
