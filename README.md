@@ -123,6 +123,7 @@ CI runs exactly these recipes. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#t
 | [OPENAPI.md](docs/OPENAPI.md) | the committed API document and GitHub Pages |
 | [IMAGE.md](docs/IMAGE.md) | the container image and the local stack |
 | [RELEASING.md](docs/RELEASING.md) | versions, tags and releases |
+| [PLATFORM.md](docs/PLATFORM.md) | the platform contract: OpenChoreo, ownership, Kubernetes manifests, coverage evidence and canary drills |
 | [adr/](docs/adr/README.md) | architecture decision records |
 
 ## Releasing
