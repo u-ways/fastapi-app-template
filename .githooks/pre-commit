@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Check formatting and lint when Python files are staged. Fails open on infrastructure problems.
+# Written for bash 3.2, without set -e; every exit is explicit.
+
+truthy() {
+    case "$(printf '%s' "${1-}" | tr '[:upper:]' '[:lower:]')" in
+        1 | true | yes | on) return 0 ;;
+    esac
+    return 1
+}
+
+if truthy "${SKIP_GIT_HOOKS-}" || truthy "${CI-}"; then
+    exit 0
+fi
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    exit 0
+fi
+git_dir=$(git rev-parse --git-dir 2>/dev/null) || exit 0
+for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+    if [ -e "$git_dir/$marker" ]; then
+        exit 0
+    fi
+done
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
+if [ -z "$staged" ]; then
+    exit 0
+fi
+
+if ! command -v uv >/dev/null 2>&1; then
+    echo "warning: uv not found; the pre-commit format and lint check was skipped (run: just setup)" >&2
+    exit 0
+fi
+
+limit="${HOOK_TIMEOUT_SECONDS:-60}"
+timer=""
+if command -v timeout >/dev/null 2>&1; then
+    timer="timeout"
+elif command -v gtimeout >/dev/null 2>&1; then
+    timer="gtimeout"
+fi
+
+run_check() {
+    if [ -n "$timer" ]; then
+        "$timer" "$limit" "$@"
+    else
+        "$@"
+    fi
+}
+
+for check in "format --check" "check"; do
+    # shellcheck disable=SC2086 # the ruff sub-command is split on purpose
+    run_check uv run --locked ruff $check src tests scripts
+    status=$?
+    if [ "$status" -eq 1 ]; then
+        echo "pre-commit: ruff $check found problems. Fix them with:" >&2
+        echo "  just format-code" >&2
+        echo "  git add <files>" >&2
+        exit 1
+    fi
+    if [ "$status" -ne 0 ]; then
+        echo "warning: ruff $check could not run (exit $status); the check was skipped" >&2
+        exit 0
+    fi
+done
+exit 0

@@ -1,0 +1,217 @@
+"""Contract tests for the repository's conventions: recipes, versions and project metadata."""
+
+import re
+import tomllib
+
+import pytest
+
+from tests.support.repository import ROOT, is_template, parse_justfile, pyproject, read_text, recipes
+
+# The allowed recipe verbs. docs/CONTRIBUTING.md documents the same list; a new verb goes in both.
+ALLOWED_VERBS = (
+    "apply",
+    "bootstrap",
+    "build",
+    "check",
+    "configure",
+    "deploy",
+    "export",
+    "format",
+    "install",
+    "load",
+    "mint",
+    "promote",
+    "publish",
+    "report",
+    "render",
+    "run",
+    "save",
+    "set",
+    "show",
+    "test",
+    "undeploy",
+    "verify",
+)
+BARE_NAMES = ("default", "setup", "check")
+_NAME = re.compile(r"^[a-z]+(?:-[a-z0-9]+)+$")
+_INTERPOLATION = re.compile(r"\{\{(.*?)\}\}")
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+
+
+def naming_problems(text: str) -> list[str]:
+    """Return one message per recipe whose name breaks the [verb]-[noun] rule."""
+    problems = []
+    for recipe in parse_justfile(text):
+        if recipe.name in BARE_NAMES:
+            continue
+        if not _NAME.match(recipe.name):
+            problems.append(f"recipe '{recipe.name}' does not follow [verb]-[noun]")
+        elif recipe.name.split("-")[0] not in ALLOWED_VERBS:
+            problems.append(
+                f"recipe '{recipe.name}' starts with a verb that is not on the allowed list "
+                "(see the verb list in docs/CONTRIBUTING.md)"
+            )
+    return problems
+
+
+def quoting_problems(text: str) -> list[str]:
+    """Return one message per recipe that interpolates a parameter without quote()."""
+    problems = []
+    for recipe in parse_justfile(text):
+        for line in recipe.body:
+            for expression in _INTERPOLATION.findall(line):
+                expression = expression.strip()
+                used = set(_IDENTIFIER.findall(expression)) & set(recipe.params)
+                for param in sorted(used):
+                    if expression != f"quote({param})":
+                        problems.append(
+                            f"recipe '{recipe.name}' interpolates '{param}' without quote(): {{{{{expression}}}}}"
+                        )
+    return problems
+
+
+def test_should_name_every_recipe_verb_noun() -> None:
+    # given the justfile / when names are checked / then none breaks the rule
+    assert naming_problems(read_text("justfile")) == [], "recipe names must follow [verb]-[noun]"
+
+
+@pytest.mark.parametrize("bad", ["lint", "lint-code", "buildImage"])
+def test_should_name_the_offending_recipe(bad: str) -> None:
+    # given a justfile with a badly named recipe
+    text = read_text("justfile") + f"\n{bad}:\n    echo nope\n"
+    # when the naming rule runs / then it names the recipe
+    assert any(f"'{bad}'" in p for p in naming_problems(text)), f"{bad} should be reported"
+
+
+def test_should_point_unknown_verbs_at_the_verb_list() -> None:
+    text = read_text("justfile") + "\nlint-code:\n    echo nope\n"
+    assert any("docs/CONTRIBUTING.md" in p for p in naming_problems(text)), "the message should name the verb list"
+
+
+def test_should_quote_every_recipe_parameter() -> None:
+    assert quoting_problems(read_text("justfile")) == [], "parameters must be interpolated as {{quote(param)}}"
+
+
+def test_should_report_an_unquoted_parameter() -> None:
+    text = read_text("justfile") + '\nshow-message msg:\n    echo "{{msg}}"\n'
+    assert any("'show-message'" in p for p in quoting_problems(text)), "unquoted parameter should be reported"
+
+
+def test_should_list_recipes_by_default() -> None:
+    names = [r.name for r in recipes()]
+    assert names[0] == "default", "the first recipe should be default"
+    assert recipes()[0].body == ["@just --list"], "default should only list recipes"
+
+
+def test_should_keep_distribution_equal_to_project_name() -> None:
+    init = read_text("src/app/__init__.py")
+    match = re.search(r'^DISTRIBUTION = "([^"]+)"$', init, re.MULTILINE)
+    assert match is not None, "src/app/__init__.py must define DISTRIBUTION"
+    assert match.group(1) == pyproject()["project"]["name"], "DISTRIBUTION must equal [project].name"
+
+
+def test_should_agree_on_the_python_version() -> None:
+    minor = read_text(".python-version").strip()
+    assert re.fullmatch(r"3\.\d+", minor), ".python-version holds a minor version"
+    major, number = minor.split(".")
+    expected = f">={minor},<{major}.{int(number) + 1}"
+    assert pyproject()["project"]["requires-python"] == expected, (
+        f"pyproject.toml requires-python should be {expected} to match .python-version"
+    )
+
+
+def build_context_problems(project: dict[str, object]) -> list[str]:
+    """Return fields of [project] that would reference files outside the image build context."""
+    return [
+        f"pyproject.toml [project].{key} points outside the build context"
+        for key in ("readme", "license-files")
+        if key in project
+    ]
+
+
+def test_should_keep_pyproject_inside_the_build_context() -> None:
+    project = pyproject()["project"]
+    assert build_context_problems(project) == [], "pyproject.toml must not reference files outside the context"
+    assert "authors" not in project, "pyproject.toml must not name authors"
+    assert project["license"] == "MIT", "the licence is the SPDX expression MIT"
+    assert project["urls"]["Repository"].startswith("https://github.com/"), "Repository URL is required"
+    assert project["version"] == "0.0.0", "the version lives in .project-version"
+
+
+def test_should_name_readme_as_outside_the_context() -> None:
+    project = tomllib.loads(read_text("pyproject.toml") + "")["project"]
+    project["readme"] = "README.md"
+    assert build_context_problems(project) == ["pyproject.toml [project].readme points outside the build context"]
+
+
+def test_should_keep_project_version_without_trailing_newline() -> None:
+    version = (ROOT / ".project-version").read_bytes()
+    assert re.fullmatch(rb"\d+\.\d+\.\d+", version), ".project-version holds X.Y.Z with no trailing newline"
+
+
+def test_should_know_whether_this_is_the_template() -> None:
+    assert isinstance(is_template(), bool), "is_template() answers"
+
+
+_TABLE_RECIPE = re.compile(r"^\| `(?P<name>[a-z][a-z0-9-]*)(?: [^`]*)?` \|", re.MULTILINE)
+_ADR_SECTIONS = (
+    "## Problem Statement",
+    "## Decision",
+    "## Reasons",
+    "## Consequences",
+    "## Work needed",
+    "## Related documents",
+)
+
+
+def recipe_table_problems(contributing: str, justfile: str) -> list[str]:
+    """Compare the recipe table in CONTRIBUTING with the justfile, both ways."""
+    section = contributing.split("## Recipes", 1)[1].split("\n## ", 1)[0]
+    documented = set(_TABLE_RECIPE.findall(section))
+    actual = {r.name for r in parse_justfile(justfile)}
+    problems = [
+        f"recipe '{name}' is missing from the docs/CONTRIBUTING.md recipe table" for name in sorted(actual - documented)
+    ]
+    problems += [
+        f"docs/CONTRIBUTING.md documents '{name}', which the justfile lacks" for name in sorted(documented - actual)
+    ]
+    return problems
+
+
+def documented_verbs(contributing: str) -> tuple[str, ...]:
+    line = next(line for line in contributing.splitlines() if line.startswith("Allowed verbs:"))
+    return tuple(re.findall(r"`([a-z]+)`", line))
+
+
+def test_should_document_every_recipe_in_contributing() -> None:
+    problems = recipe_table_problems(read_text("docs/CONTRIBUTING.md"), read_text("justfile"))
+    assert problems == [], "the CONTRIBUTING recipe table and the justfile must agree"
+
+
+def test_should_fail_when_a_recipe_is_undocumented() -> None:
+    justfile = read_text("justfile") + "\nshow-something:\n    echo hi\n"
+    problems = recipe_table_problems(read_text("docs/CONTRIBUTING.md"), justfile)
+    assert any("'show-something'" in p for p in problems), "an undocumented recipe should be reported"
+
+
+def test_should_document_the_same_verb_list() -> None:
+    assert documented_verbs(read_text("docs/CONTRIBUTING.md")) == ALLOWED_VERBS, (
+        "the verb list in docs/CONTRIBUTING.md must equal ALLOWED_VERBS"
+    )
+
+
+def adr_files() -> list[str]:
+    return sorted(p.name for p in (ROOT / "docs" / "adr").glob("[0-9][0-9][0-9]-*.md"))
+
+
+@pytest.mark.parametrize("name", adr_files())
+def test_should_keep_each_adr_short_complete_and_indexed(name: str) -> None:
+    text = read_text(f"docs/adr/{name}")
+    assert len(text.splitlines()) < 100, f"{name} must be under 100 lines"
+    assert "| Status | Date | Owner | Deciders | Ticket |" in text, f"{name} needs the header table"
+    positions = [text.find(section) for section in _ADR_SECTIONS]
+    assert all(p >= 0 for p in positions), f"{name} lacks a required section"
+    assert positions == sorted(positions), f"{name} has its sections out of order"
+    for part in ("**Positive:**", "**Negative:**", "**Neutral:**"):
+        assert part in text, f"{name} Consequences needs {part}"
+    assert f"]({name})" in read_text("docs/adr/README.md"), f"{name} must be listed in docs/adr/README.md"

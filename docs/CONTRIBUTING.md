@@ -1,0 +1,109 @@
+# Contributing
+
+- [Prerequisites](#prerequisites)
+- [First run](#first-run)
+- [Commits and reviews](#commits-and-reviews)
+- [Recipes](#recipes)
+- [Git hooks](#git-hooks)
+- [Testing strategy](#testing-strategy)
+- [Editor setup](#editor-setup)
+
+## Prerequisites
+
+| Tool | Why | Install |
+|---|---|---|
+| [uv](https://docs.astral.sh/uv/) 0.13 or later | installs Python, the locked dependencies and builds the wheel | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| [just](https://just.systems/) | the only command surface | `uv tool install rust-just`, or your package manager |
+| git | version control and hooks | your package manager |
+| docker or podman | image, integration tier and local stack only | [Docker Engine](https://docs.docker.com/engine/install/) |
+
+You do not need a system Python: `just setup` installs the version in `.python-version` through uv.
+
+> [!NOTE]
+> `just setup` refuses a uv older than the minor version the `Dockerfile` pins, because older uv
+> releases can resolve `.python-version` to a release candidate. Run `uv self update` when it asks.
+
+## First run
+
+```sh
+just setup   # check uv and git, install Python and the locked dependencies, enable the git hooks
+just check   # format, lint, types, OpenAPI drift and the unit tier with coverage
+```
+
+## Commits and reviews
+
+- Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/):
+  `<type>[(<scope>)][!]: <summary>`, at most 100 characters. The types are `feat`, `fix`, `docs`,
+  `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` and `revert`. `just check-commit-message`
+  runs the same rule as the `commit-msg` hook and the `PR Title` check.
+- Pull requests are squash-merged, so the title becomes the commit subject. Fill in the template's
+  What 💡, Why 🤔, How 📖 and Test 🧪 sections.
+- Review comments follow [Conventional Comments](https://conventionalcomments.org/), for example
+  `suggestion (non-blocking): …` or `issue: …`.
+- Commits to `main` must be signed.
+
+## Recipes
+
+Recipe names follow `[verb]-[noun]`; only `default`, `setup` and `check` are bare verbs. The first word
+must be one of the allowed verbs.
+
+Allowed verbs: `apply`, `bootstrap`, `build`, `check`, `configure`, `deploy`, `export`, `format`, `install`, `load`, `mint`, `promote`, `publish`, `report`, `render`, `run`, `save`, `set`, `show`, `test`, `undeploy`, `verify`.
+
+A change that needs a new verb adds it here and to `ALLOWED_VERBS` in
+`tests/unit/test_repository_contract.py`. Every recipe has a row below; the contract tests fail when
+the table and the justfile disagree. Parameters reach the shell only as `{{quote(param)}}`.
+
+| Recipe | Group | What it does |
+|---|---|---|
+| `default` | | lists the recipes |
+| `setup` | development | checks uv and git, installs Python and the locked dependencies, enables the hooks |
+| `install-git-hooks` | development | points `core.hooksPath` at `.githooks/` unless it is already set elsewhere |
+| `format-code` | development | formats the code and applies the linter's safe fixes |
+| `check-format` | development | fails when a Python file is not formatted |
+| `check-lint` | development | runs ruff and shellcheck |
+| `check-types` | development | runs mypy in strict mode |
+| `check-commit-message msg` | development | checks a Conventional Commit first line |
+| `check` | development | runs every local gate |
+| `build-app` | application | builds the wheel into `build/dist/` |
+| `test-app` | application | runs the unit tier with coverage and writes `build/reports/` |
+
+## Git hooks
+
+`just setup` enables `.githooks/` through `core.hooksPath`:
+
+- `pre-commit` checks formatting and lint when Python files are staged. When it rejects a commit,
+  run `just format-code`, then `git add` the files again.
+- `commit-msg` checks the first line with `scripts/check-commit-message.sh`. It skips `Merge `,
+  `Revert "`, `fixup! ` and `squash! ` messages.
+
+Both hooks exit 0 when `SKIP_GIT_HOOKS` or `CI` is set, during a merge, rebase, cherry-pick or
+revert, when uv is missing, and when ruff cannot run or exceeds `HOOK_TIMEOUT_SECONDS` (default 60).
+They warn in the last two cases.
+
+> [!TIP]
+> `SKIP_GIT_HOOKS=1 git commit …` skips both hooks once. CI runs the same checks anyway.
+
+## Testing strategy
+
+| Tier | Command | What it proves |
+|---|---|---|
+| Unit | `just test-app` | in-process behaviour through `TestClient`, with respx stubs and in-memory telemetry exporters; repository contract tests; branch coverage gate of 85% |
+
+Tests are named `test_should_<behaviour>`, use given/when/then comments where the steps are not
+obvious, and give every assert a message.
+
+## Editor setup
+
+**VS Code.** The repository ships `.vscode/` settings: open the folder, install the recommended
+extensions and select the `.venv` interpreter that `just setup` created.
+
+**PyCharm.** No project files are committed. Open the folder, then:
+
+1. *Settings → Project → Python Interpreter → Add Interpreter → Add Local Interpreter → Select
+   existing*, and pick `.venv/bin/python` (PyCharm also offers it when it detects `uv.lock`).
+2. Mark `src` as *Sources Root* and `tests` as *Test Sources Root*, and set the default test runner to
+   pytest.
+
+___
+
+[Back to the README](../README.md)

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Check the commit message's first line against the Conventional Commit rule.
+# Written for bash 3.2, without set -e; every exit is explicit.
+
+truthy() {
+    case "$(printf '%s' "${1-}" | tr '[:upper:]' '[:lower:]')" in
+        1 | true | yes | on) return 0 ;;
+    esac
+    return 1
+}
+
+if truthy "${SKIP_GIT_HOOKS-}" || truthy "${CI-}"; then
+    exit 0
+fi
+git_dir=$(git rev-parse --git-dir 2>/dev/null) || exit 0
+for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+    if [ -e "$git_dir/$marker" ]; then
+        exit 0
+    fi
+done
+
+first_line=""
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        "#"* | "") continue ;;
+    esac
+    first_line="$line"
+    break
+done <"${1:?commit message file}"
+
+case "$first_line" in
+    "Merge "* | "Revert \""* | "fixup! "* | "squash! "*) exit 0 ;;
+esac
+
+checker="$(git rev-parse --show-toplevel)/scripts/check-commit-message.sh"
+if [ ! -x "$checker" ]; then
+    echo "warning: $checker not found; the commit message check was skipped" >&2
+    exit 0
+fi
+"$checker" "$first_line"
+exit $?
