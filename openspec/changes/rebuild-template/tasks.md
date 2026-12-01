@@ -39,9 +39,9 @@ design.md and the affected task before work continues.
 
 ## 5. Health
 
-- [ ] 5.1 Implement `src/app/health/{models,checks,router}.py` (the `Status` enum, `HealthCheck` protocol, concurrent checks with a 2-second budget, `GET` and `HEAD /health`, `/health/liveness`). Add `tests/unit/test_health.py` covering UP, WARN and DOWN, the worst-status aggregation, the empty check list, an exception counted as DOWN, a hanging check answered within 2.5 seconds as DOWN, HEAD with an empty body, and liveness ignoring a DOWN check. Verify `just check`.
-- [ ] 5.2 Implement `AuthenticationCheck`, `FaultInjectionCheck` and `HttpDependencyCheck` (1.5-second timeout, 2xx and 3xx map to UP, otherwise WARN, 10-second cache, calls wrapped in `suppress_http_instrumentation()`). Add `tests/unit/test_dependency_checks.py` with respx for the reachable, timeout and caching cases (one upstream call for two health requests). Verify `just check`.
-- [ ] 5.3 Implement `src/app/probe.py` (liveness probe with exit code 0 or 1). Add `tests/unit/test_probe.py` against a local server thread that returns 200 and then 500. Verify `just check`.
+- [x] 5.1 Implement `src/app/health/{models,checks,router}.py` (the `Status` enum, `HealthCheck` protocol, concurrent checks with a 2-second budget, `GET` and `HEAD /health`, `/health/liveness`). Add `tests/unit/test_health.py` covering UP, WARN and DOWN, the worst-status aggregation, the empty check list, an exception counted as DOWN, a hanging check answered within 2.5 seconds as DOWN, HEAD with an empty body, and liveness ignoring a DOWN check. Verify `just check`.
+- [x] 5.2 Implement `AuthenticationCheck`, `FaultInjectionCheck` and `HttpDependencyCheck` (1.5-second timeout, 2xx and 3xx map to UP, otherwise WARN, 10-second cache, calls wrapped in `suppress_http_instrumentation()`). Add `tests/unit/test_dependency_checks.py` with respx for the reachable, timeout and caching cases (one upstream call for two health requests). Verify `just check`.
+- [x] 5.3 Implement `src/app/probe.py` (liveness probe with exit code 0 or 1). Add `tests/unit/test_probe.py` against a local server thread that returns 200 and then 500. Verify `just check`.
 
 ## 6. Authentication and demo resource
 
