@@ -78,7 +78,9 @@ collector collectors are included as well.
 > [!NOTE]
 > The canary analysis query that decides a progressive rollout belongs to the hosting platform, which
 > defines it once for every service; it is not repeated here. It reads `http_requests_total` with a
-> `status=~"5.."` error filter.
+> `status=~"5.."` error filter. The repository's only copy, for clusters without the platform, is
+> [`deploy/kubernetes/components/canary/analysistemplate.yaml`](../deploy/kubernetes/components/canary/analysistemplate.yaml);
+> see [Platform integration](PLATFORM.md#canary-drills).
 
 ## Example alert rule
 
