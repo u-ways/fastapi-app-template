@@ -29,6 +29,9 @@ src/app/           the service: settings, app factory, health, auth, telemetry, 
 tests/unit/        in-process tests and repository contract tests (coverage gate 85%)
 tests/integration/ black-box tests against a process or the image
 scripts/           small scripts the recipes call
+deploy/kubernetes/ kustomize base plus the monitoring and canary components (docs/PLATFORM.md)
+workload.yaml      the OpenChoreo workload descriptor
+catalog-info.yaml  the catalogue entity and its owning team
 docs/              guides, ADRs and the committed OpenAPI document
 .github/           workflows, the toolchain action, rulesets and community files
 ```

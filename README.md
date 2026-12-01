@@ -91,10 +91,13 @@ Run `just` to list every recipe.
 │   ├── unit/                in-process tests and repository contract tests
 │   └── integration/         black-box tests against a process or the image
 ├── scripts/                 scripts the recipes call
+├── deploy/kubernetes/       kustomize base plus the monitoring and canary components
 ├── docs/                    guides, ADRs and the committed OpenAPI document
 ├── .github/                 workflows, the toolchain action, rulesets and community files
 ├── Dockerfile               the image build
 ├── compose.yaml             the local stack
+├── workload.yaml            the OpenChoreo workload descriptor
+├── catalog-info.yaml        the catalogue entity and its owning team
 └── justfile                 the command surface
 ```
 
