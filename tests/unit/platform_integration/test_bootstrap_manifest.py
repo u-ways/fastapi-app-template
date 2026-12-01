@@ -10,7 +10,7 @@ from tests.support.scripts import load_script
 
 pytestmark = pytest.mark.skipif(not is_template(), reason="only the template has the bootstrap manifest")
 
-PLATFORM_FILES = ("catalog-info.yaml",)
+PLATFORM_FILES = ("catalog-info.yaml", "workload.yaml")
 
 
 def unmatched(files: list[Path], patterns: list[str]) -> list[str]:

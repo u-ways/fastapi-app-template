@@ -1,0 +1,22 @@
+# OpenChoreo workload descriptor (upstream format). Read by `osp` and by
+# `occ workload create --descriptor`. Only environment-independent values belong here;
+# the platform adds the image, placement, OIDC_ISSUER, OIDC_JWKS_URL and overrides.
+apiVersion: openchoreo.dev/v1alpha1
+metadata:
+  name: fastapi-app-template
+endpoints:
+  - name: http
+    displayName: HTTP API
+    type: HTTP
+    port: 8080
+    visibility:
+      - external
+    schemaFile: docs/api/openapi.json
+configurations:
+  env:
+    - name: FAULT_EVERY
+      value: "0"
+    - name: METRICS_ENABLED
+      value: "true"
+    - name: OIDC_AUDIENCE
+      value: fastapi-app-template
