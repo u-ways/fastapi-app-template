@@ -99,8 +99,8 @@ changing their stated behaviour.
   `docs/PLATFORM.md`), `docs/OBSERVABILITY.md` (its note on the canary analysis now links the
   AnalysisTemplate), `docs/CONTRIBUTING.md` (recipe table rows), `docs/adr/README.md` (index rows),
   `.github/actions/setup-env/action.yml` (an `install-uv` input, so a job can install only `just`),
-  `pyproject.toml` (dev dependencies `ruamel.yaml` 0.19.1 and `jsonschema` 4.26.0; `precision = 2`
-  for coverage).
+  `pyproject.toml` (dev dependencies `ruamel.yaml` 0.19.1, `jsonschema` 4.26.0 and its type stubs
+  `types-jsonschema` 4.26.0.20261006 for mypy's strict mode; `precision = 2` for coverage).
 - No new runtime dependency. Tool images pinned by tag and digest: kustomize v5.8.3, kubeconform
   v0.8.0, OpenChoreo CLI v1.3.3, Prometheus v3.15.1 from `quay.io` (for `promtool`).
   `just check-manifests` needs a container runtime and network access to the pinned schemas;
