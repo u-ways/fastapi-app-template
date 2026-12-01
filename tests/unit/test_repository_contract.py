@@ -1,10 +1,12 @@
 """Contract tests for the repository's conventions: recipes, versions and project metadata."""
 
+import json
 import re
 import tomllib
 
 import pytest
 
+from app.settings import Settings
 from tests.support.repository import ROOT, is_template, parse_justfile, pyproject, read_text, recipes
 
 # The allowed recipe verbs. docs/CONTRIBUTING.md documents the same list; a new verb goes in both.
@@ -215,3 +217,49 @@ def test_should_keep_each_adr_short_complete_and_indexed(name: str) -> None:
     for part in ("**Positive:**", "**Negative:**", "**Neutral:**"):
         assert part in text, f"{name} Consequences needs {part}"
     assert f"]({name})" in read_text("docs/adr/README.md"), f"{name} must be listed in docs/adr/README.md"
+
+
+def configuration_problems(document: str) -> list[str]:
+    """Return one message per Settings field missing from docs/CONFIGURATION.md or without its default."""
+    rows = {}
+    for line in document.splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) >= 2 and cells[0].startswith("`"):
+            for name in re.findall(r"`([A-Z][A-Z0-9_]+)`", cells[0]):
+                rows[name] = cells[1]
+    problems = []
+    for field, info in Settings.model_fields.items():
+        name = field.upper()
+        if name not in rows:
+            problems.append(f"{name} is not documented in docs/CONFIGURATION.md")
+            continue
+        default = info.get_default(call_default_factory=True) if info.default_factory is None else None
+        cell = rows[name]
+        if isinstance(default, bool | int) or (isinstance(default, str) and default):
+            if str(default).lower() not in cell.lower():
+                problems.append(f"{name} documents '{cell}' but defaults to {default!r}")
+        elif not cell:
+            problems.append(f"{name} has no default or 'required' note")
+    return problems
+
+
+def test_should_document_every_setting() -> None:
+    assert configuration_problems(read_text("docs/CONFIGURATION.md")) == [], "every setting is documented"
+
+
+def test_should_fail_when_a_setting_row_is_removed() -> None:
+    document = "\n".join(line for line in read_text("docs/CONFIGURATION.md").splitlines() if "`PORT`" not in line)
+    assert "PORT is not documented in docs/CONFIGURATION.md" in configuration_problems(document)
+
+
+def test_should_parse_the_vscode_files_and_match_run_app() -> None:
+    for name in ("settings.json", "extensions.json", "launch.json"):
+        json.loads(read_text(f".vscode/{name}"))
+    (launch,) = json.loads(read_text(".vscode/launch.json"))["configurations"]
+    run_app = next(r for r in recipes() if r.name == "run-app")
+    command = " ".join(line for line in run_app.body if "uvicorn" in line)
+    assert launch["module"] == "uvicorn", "the launch configuration runs uvicorn"
+    for argument in launch["args"]:
+        if argument not in ("8080",):
+            assert argument in command, f"run-app should pass {argument} like the launch configuration"
+    assert "--port" in launch["args"], "the port is explicit"

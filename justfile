@@ -100,6 +100,11 @@ build-app:
     rm -rf build/dist
     uv build --wheel --out-dir build/dist
 
+# Run the service from source with reload on 127.0.0.1:${APP_PORT:-8080} (reads .env).
+[group('application')]
+run-app:
+    {{uvr}} uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port "${APP_PORT:-8080}"
+
 # Run the unit tier with branch coverage (gate 85%) and write reports to build/reports/.
 [group('application')]
 test-app:

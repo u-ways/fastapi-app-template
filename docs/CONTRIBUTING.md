@@ -65,6 +65,7 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `check-commit-message msg` | development | checks a Conventional Commit first line |
 | `check` | development | runs every local gate |
 | `build-app` | application | builds the wheel into `build/dist/` |
+| `run-app` | application | runs the service from source with reload on `127.0.0.1:8080` |
 | `test-app` | application | runs the unit tier with coverage and writes `build/reports/` |
 
 ## Git hooks
