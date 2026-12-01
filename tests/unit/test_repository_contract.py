@@ -5,6 +5,7 @@ import re
 import tomllib
 
 import pytest
+import yaml
 
 from app.main import create_app
 from app.settings import Settings
@@ -276,3 +277,32 @@ def test_should_only_request_real_paths_in_requests_http() -> None:
     assert requested, "requests.http holds requests"
     for path in requested:
         assert any(t.match(path) for t in templates), f"requests.http requests {path}, which no route serves"
+
+
+DOCUMENTED_METRICS = {"http_requests_total", "http_request_duration_seconds", "app_build_info"}
+DOCUMENTED_LABELS = {"method", "route", "status", "version", "revision", "le"}
+_PROMQL_FUNCTIONS = {"sum", "rate", "by", "without", "histogram_quantile", "increase", "avg", "max", "min"}
+
+
+def alert_rule_problems(document: str) -> list[str]:
+    """Check the example alert rule uses only the documented metric names and labels."""
+    block = document.split("## Example alert rule", 1)[1].split("```yaml", 1)[1].split("```", 1)[0]
+    rule = yaml.safe_load(block)["groups"][0]["rules"][0]
+    expr = rule["expr"]
+    metrics = set(re.findall(r"\b([a-z_][a-z0-9_]*)\s*[\{\[]", expr)) - _PROMQL_FUNCTIONS
+    labels = set(re.findall(r"([a-z_][a-z0-9_]*)\s*(?:=~|!~|!=|=)", expr))
+    for grouping in re.findall(r"\b(?:by|without)\s*\(([^)]*)\)", expr):
+        labels |= {label.strip() for label in grouping.split(",") if label.strip()}
+    known = DOCUMENTED_METRICS | {f"http_request_duration_seconds_{s}" for s in ("bucket", "sum", "count")}
+    problems = [f"the alert rule uses undocumented metric {m}" for m in sorted(metrics - known)]
+    problems += [f"the alert rule uses undocumented label {label}" for label in sorted(labels - DOCUMENTED_LABELS)]
+    return problems
+
+
+def test_should_alert_only_on_documented_metrics() -> None:
+    assert alert_rule_problems(read_text("docs/OBSERVABILITY.md")) == [], "the example rule follows the contract"
+
+
+def test_should_report_an_undocumented_metric_in_the_alert_rule() -> None:
+    document = read_text("docs/OBSERVABILITY.md").replace("rate(http_requests_total[5m])", "rate(requests_count[5m])")
+    assert "the alert rule uses undocumented metric requests_count" in alert_rule_problems(document)

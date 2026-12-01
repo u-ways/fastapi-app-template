@@ -10,6 +10,7 @@
 | [000](000-service-baseline.md) | Service baseline: what every service from this template provides | Accepted |
 | [001](001-use-uv-and-just.md) | Use uv and just as the toolchain | Accepted |
 | [003](003-require-jwt-bearer-authentication.md) | Require JWT bearer authentication by default | Accepted |
+| [004](004-export-telemetry-over-otlp-and-expose-prometheus-metrics.md) | Export telemetry over OTLP and expose Prometheus metrics | Accepted |
 
 <!-- >>> template-only -->
 Template-only ADRs:
