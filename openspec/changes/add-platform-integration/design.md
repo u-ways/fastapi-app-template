@@ -227,9 +227,15 @@ would see no series and pass every canary. It must stay `true` wherever canary a
   at v1.3.3, with `additionalProperties: false` at every level (the upstream parser ignores unknown
   keys, so a typo such as `endpoint:` would otherwise vanish). Plus these rules:
   - exactly one endpoint, `http`/`HTTP`/8080 with `external`;
+  - each env name at most once: `occ` v1.3.3 keeps every entry and Kubernetes applies the last, so a
+    second `FAULT_EVERY: "2"` after the checked first one would turn the drill on everywhere (found in
+    review);
   - no environment-specific literal: a value matching `^[a-z][a-z0-9+.-]*://` (any URL scheme) or
-    `^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+:[0-9]{1,5}$` (a dotted host name with a port) is rejected;
-  - names ending in `_TOKEN`, `_PASSWORD` or `_SECRET` only via `secretKeyRef`;
+    `^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+:[0-9]{1,5}$` (a dotted host name with a port), after surrounding
+    whitespace is stripped, is rejected;
+  - names ending in `_TOKEN`, `_PASSWORD` or `_SECRET` only via `valueFrom.secretKeyRef` and with no
+    literal `value` (the schema allows an empty `valueFrom` or one with `path`, and both keys together;
+    it stays a faithful transcription, so this rule closes the gap);
   - `FAULT_EVERY="0"`, `METRICS_ENABLED="true"` and `OIDC_AUDIENCE` equal to `metadata.name`;
   - `schemaFile` exists.
 - **Real converter** (`just render-workload`, also run by `just check-manifests`): the pinned
@@ -359,10 +365,19 @@ combines statements and branches; it is not line coverage. The state is `success
 
 `coverage_status.py publish` uses only the standard library (the module imports nothing outside it
 at load time; `report` imports `common.py` lazily) and runs as
-`python3 -I scripts/platform_integration/coverage_status.py publish`. It posts the record to
-`POST {GITHUB_API_URL}/repos/<repo>/statuses/<commit>` with `Authorization: Bearer $GH_TOKEN`:
-`context: coverage`, `state: success|failure`, `description: coverage=87.42% minimum=85%`,
-`target_url` the run URL from `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` and `GITHUB_RUN_ID`. When
+`python3 -I scripts/platform_integration/coverage_status.py publish`. Its test runs a copy with
+`-I -S` (no site-packages, not even the virtual environment's) and proves that a copy importing
+`yaml` fails there. It posts to
+`POST {GITHUB_API_URL}/repos/<GITHUB_REPOSITORY>/statuses/<EXPECTED_SHA>` with
+`Authorization: Bearer $GH_TOKEN`: `context: coverage`, `state: success|failure`,
+`description: coverage=87.42% minimum=85%`, `target_url` the run URL from `GITHUB_SERVER_URL`,
+`GITHUB_REPOSITORY` and `GITHUB_RUN_ID`. The record comes from `Validate`, which ran the tests and
+every dev dependency, so `publish` trusts only its figure (found in review): it refuses a record whose
+`commit` differs from `EXPECTED_SHA` (the head SHA the run tested, set by `CI.yml`) or whose
+`repository` differs from `GITHUB_REPOSITORY` (ignoring case), refuses NaN, Infinity, booleans and
+figures outside 0 to 100, matches the SHA and slug with `re.fullmatch`, and takes `minimum` from the
+checked-out `pyproject.toml`, not from the record. A compromised test run can still overstate the
+figure for the commit it tested, but cannot put a status on another commit. When
 `COVERAGE_STATUS_OPTIONAL=true` (pull requests) an HTTP 403 is a warning, so Dependabot's restricted
 token does not fail the run; on `main` it is an error. When no record exists it prints a
 `::warning::` and exits 0 (a local run; CI skips the job, D10).
@@ -371,7 +386,7 @@ Two supported read paths, both keyed by the full 40-hex SHA, which is also the i
 
 | Path | Where | Access | Lifetime |
 |---|---|---|---|
-| Commit status | `GET /repos/{owner}/{repo}/commits/{sha}/statuses`, newest first, first `context == "coverage"`, parse `coverage=(\d+\.\d{2})%` | anonymous | permanent |
+| Commit status | `GET /repos/{owner}/{repo}/commits/{sha}/statuses`, newest first, first `context == "coverage"` with `creator.login == "github-actions[bot]"` and a `target_url` run whose `path` is `.github/workflows/CI.yml` and `head_sha` is the SHA, parse `coverage=(\d+\.\d{2})%` | anonymous | permanent |
 | CI artefact | `test-reports` of the `CI.yml` run for the SHA, file `coverage-record.json` (`schemaVersion` 1) | token (`gh run download`) | 90 days |
 
 The platform copies the value into its coverage map, keyed by the full SHA, through its own pull
@@ -676,7 +691,7 @@ fail otherwise.
 | `check-manifests` | none | renders into `build/manifests/` (base; +monitoring; +monitoring,canary; `namePrefix: demo-`), kubeconform, `pytest tests/manifests`, `promtool test rules` on the generated query tests, `render-workload` into `build/manifests/workload.yaml` |
 | `set-owner *args` | `team`, `owners` (both required) | ownership edit as in D3 |
 | `report-coverage *args` | `sha` (default `git rev-parse HEAD`) | writes `build/reports/coverage-record.json` and prints `recorded=true` on stdout |
-| `publish-coverage` | none | `python3 -I scripts/platform_integration/coverage_status.py publish` |
+| `publish-coverage` | none (environment: `GH_TOKEN`, `GITHUB_REPOSITORY`, `EXPECTED_SHA`) | `python3 -I scripts/platform_integration/coverage_status.py publish` |
 
 `CI.yml` changes:
 
@@ -713,6 +728,7 @@ fail otherwise.
       - run: just publish-coverage
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           COVERAGE_STATUS_OPTIONAL: ${{ github.event_name == 'pull_request' }}
 ```
 
@@ -722,8 +738,9 @@ still has a record, so `!cancelled()` lets `Coverage` publish `failure`. No thir
 is installed while `GH_TOKEN` with `statuses: write` is in the environment. The new `install-uv`
 input of `setup-env` (default `"true"`) installs only `just` when `"false"`, so the just pin keeps
 its single source. A unit test asserts that
-`Coverage` is the only job with `statuses: write` and that its `if` contains the record condition and
-excludes fork pull requests and merge groups.
+`Coverage` is the only job with `statuses: write`, that its `if` contains the record condition and
+excludes fork pull requests and merge groups, and that its `EXPECTED_SHA` is the expression
+`Validate` records as `COVERAGE_SHA`.
 
 ### D11. Cross-repository contract
 
@@ -733,7 +750,7 @@ marked otherwise is agreed, including both analysis queries, which equal the fix
 marked **blocking** break the golden path or the capstone drill until resolved; each names an owner
 and a fallback. "Mismatch" rows are platform-side differences that remain in the merged specs; the
 template's values do not change. This build may not write to other repositories, so the issue text
-for each mismatch (M1, M2) is in the implementation pull request for the owner to file.
+for each mismatch (M1 to M3) is in the implementation pull request for the owner to file.
 
 | Item | Template guarantees | Platform side | Status |
 |---|---|---|---|
@@ -745,6 +762,7 @@ for each mismatch (M1, M2) is in the implementation pull request for the owner t
 | Delivery switches | `FAULT_EVERY="0"` (drill switch), `METRICS_ENABLED="true"` (canary prerequisite, never overridden to `false` where analysis runs) | drills override `FAULT_EVERY` per release through a production binding override (`add-capstone-demo` D10) | agreed |
 | Drill traffic | with auth on, only requests with a valid bearer token for `OIDC_AUDIENCE` are eligible for `FAULT_EVERY`; anonymous calls get 401, are never faulted and score 1 | the capstone load loop (`add-capstone-demo` D10, D15) calls `GET /greetings/capstone` with a client-credentials token from ThunderID's `oss-platform-automation` client; its spike S11 proves the token's `aud` is accepted as the app name | agreed (fallbacks: see Identity settings). `progressive-delivery`'s own probe app has no auth and is unaffected |
 | Metrics and analysis | names and labels of `service-runtime`; `/metrics` on `http`; canary component uses the platform's two metrics, `canary-scraped` and `success-rate` | cluster-wide PodMonitor with `podTargetLabels: [rollouts-pod-template-hash]`; ClusterAnalysisTemplate `success-rate` with the metrics `canary-scraped` and `success-rate`, `requests-metric=http_requests_total`, `error-filter=status=~"5.."` (`add-progressive-delivery` D4, D5) | agreed |
+| Metrics exposure | `/metrics` is served without authentication on `http` (8080), the only endpoint, which has `external` visibility (found in review); `/docs` and `/openapi.json` are public on purpose; `docs/PLATFORM.md` and ADR 008 state that the external route must not forward `/metrics` | `deployment/rollout-service` reuses the upstream sample type's HTTPRoutes (`add-progressive-delivery` D1), which forward every path of an `external` endpoint; Prometheus scrapes pods directly and needs no route | mismatch: the external route must drop `/metrics` (a rule for that path without a working backend, or an allow-list); owner `add-progressive-delivery`; issue text in the implementation pull request (M3). Template follow-up: serve metrics on a separate container port that no route exposes and point the PodMonitor at it, which changes this contract, so it is tracked in this repository's issues |
 | Prometheus address | component default `prometheus-operated.monitoring:9090`, overridable | `openchoreo-observability-prometheus.openchoreo-observability-plane.svc.cluster.local:9091` (`add-observability` Context and D1; `add-progressive-delivery` D4 uses the same) | agreed; `docs/PLATFORM.md` shows the override |
 | Release identity | image `ghcr.io/<owner>/<repo>:<40-hex sha>`; `/health` `version` (from `.project-version`, the version source) and `metadata.buildSha` | `rollout-service` derives `commit-sha` from a tag of exactly 40 lower-case hex characters; the capstone counts responses by `/health` `metadata.buildSha` (`add-capstone-demo` D10, S7) and bumps `.project-version` | agreed; S7 answer given here |
 | Coverage | status `coverage`, `coverage=NN.NN% minimum=MM%`; artefact `test-reports` with `coverage.json` and `coverage-record.json` (`schemaVersion` 1); figure = coverage.py `percent_covered` over statements and branches of `app`; key = full SHA = image tag | the capstone downloads `test-reports` with `gh run download`, reads `coverage.json` `totals.percent_covered` rounded down to one decimal, and keys it by the full SHA (`add-capstone-demo` D8); the policy minimum is 80 | agreed: both read the same measured figure; `coverage-record.json` and the token-free commit status are alternative read paths |
