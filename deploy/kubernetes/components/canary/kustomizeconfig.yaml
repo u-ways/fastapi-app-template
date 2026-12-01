@@ -1,0 +1,14 @@
+# The two entries of Argo Rollouts' kustomize transformer configuration that this component needs
+# (docs/features/kustomize/rollout-transform.yaml at v1.10.2 of github.com/argoproj/argo-rollouts).
+nameReference:
+  - kind: Deployment
+    version: v1
+    group: apps
+    fieldSpecs:
+      - path: spec/workloadRef/name
+        kind: Rollout
+  - kind: AnalysisTemplate
+    group: argoproj.io
+    fieldSpecs:
+      - path: spec/strategy/canary/analysis/templates/templateName
+        kind: Rollout

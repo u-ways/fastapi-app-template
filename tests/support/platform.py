@@ -263,3 +263,28 @@ def probe_problems(path: Path, document: dict[str, Any]) -> list[str]:
                 if get.get("path") != expected or get.get("port") != "http":
                     problems.append(f"{at}: {probe} must be an httpGet of {expected} on port http")
     return problems
+
+
+CANARY = ROOT / "deploy" / "kubernetes" / "components" / "canary"
+MONITORING = ROOT / "deploy" / "kubernetes" / "components" / "monitoring"
+QUERY_FIXTURES = ROOT / "tests" / "unit" / "platform_integration" / "fixtures"
+
+
+def collapse(query: str) -> str:
+    """A PromQL query with comment lines dropped and every run of whitespace collapsed to one space."""
+    lines = [line for line in query.splitlines() if not line.lstrip().startswith("#")]
+    return " ".join(" ".join(lines).split())
+
+
+def analysis_queries(template: dict[str, Any]) -> dict[str, str]:
+    """The Prometheus query of each metric of an AnalysisTemplate, by metric name."""
+    return {
+        metric["name"]: metric["provider"]["prometheus"]["query"]
+        for metric in template["spec"]["metrics"]
+        if "prometheus" in (metric.get("provider") or {})
+    }
+
+
+def platform_query(metric: str) -> str:
+    """The platform's query for `metric`, from its verbatim fixture copy."""
+    return (QUERY_FIXTURES / f"platform-{metric}.promql").read_text()

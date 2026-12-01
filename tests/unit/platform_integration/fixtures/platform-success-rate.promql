@@ -1,0 +1,7 @@
+# The platform's `success-rate` query, copied verbatim on 2026-12-01 from the ClusterAnalysisTemplate
+# `success-rate` in oss-platform's change add-progressive-delivery (design D4). Comment lines are ignored.
+1 - (
+  (sum(rate({{args.requests-metric}}{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}",{{args.error-filter}}}[1m])) or vector(0))
+  /
+  ((sum(rate({{args.requests-metric}}{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])) > 0) or vector(1))
+)

@@ -1,0 +1,6 @@
+# Opt-in: a PodMonitor for the Prometheus Operator. A stock kube-prometheus-stack also needs the label
+# `release: <its release name>` on it; docs/PLATFORM.md ("Plain Kubernetes") shows the overlay entry.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - podmonitor.yaml

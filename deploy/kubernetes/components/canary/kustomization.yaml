@@ -1,0 +1,20 @@
+# Opt-in: progressive delivery with Argo Rollouts. The Deployment stays the pod template but is scaled
+# to 0; a Rollout references it with workloadRef and runs the canary with background analysis.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - rollout.yaml
+  - analysistemplate.yaml
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: fastapi-app-template
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0
+# Keeps the Rollout's references in step when an overlay adds a name prefix or suffix.
+configurations:
+  - kustomizeconfig.yaml
