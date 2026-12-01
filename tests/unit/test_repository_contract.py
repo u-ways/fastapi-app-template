@@ -6,6 +6,7 @@ import tomllib
 
 import pytest
 
+from app.main import create_app
 from app.settings import Settings
 from tests.support.repository import ROOT, is_template, parse_justfile, pyproject, read_text, recipes
 
@@ -263,3 +264,15 @@ def test_should_parse_the_vscode_files_and_match_run_app() -> None:
         if argument not in ("8080",):
             assert argument in command, f"run-app should pass {argument} like the launch configuration"
     assert "--port" in launch["args"], "the port is explicit"
+
+
+def test_should_only_request_real_paths_in_requests_http() -> None:
+
+    schema = create_app(Settings(auth_enabled=False)).openapi()
+    templates = [re.compile("^" + re.sub(r"\{[^}]+\}", "[^/]+", path) + "$") for path in schema["paths"]]
+    requested = re.findall(
+        r"^(?:GET|HEAD|POST|PUT|PATCH|DELETE) \{\{baseUrl\}\}(\S+)$", read_text("requests.http"), re.M
+    )
+    assert requested, "requests.http holds requests"
+    for path in requested:
+        assert any(t.match(path) for t in templates), f"requests.http requests {path}, which no route serves"

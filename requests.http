@@ -1,0 +1,26 @@
+# Example requests for the REST Client extension (VS Code) or the PyCharm HTTP client.
+# Start the stack with `just deploy-app` (or `just run-app`), then paste the output of
+# `just mint-token` into the token variable below.
+
+@baseUrl = http://127.0.0.1:8080
+@token = paste-the-output-of-just-mint-token
+
+### Health (anonymous)
+GET {{baseUrl}}/health
+
+### Health status only (anonymous)
+HEAD {{baseUrl}}/health
+
+### Liveness (anonymous)
+GET {{baseUrl}}/health/liveness
+
+### Greet someone
+GET {{baseUrl}}/greetings/ada
+Authorization: Bearer {{token}}
+
+### Create a formal greeting
+POST {{baseUrl}}/greetings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Ada", "style": "formal"}
