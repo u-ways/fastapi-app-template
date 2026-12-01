@@ -1,4 +1,4 @@
-# 006: Bootstrap generated repositories with a first-run workflow
+# ADR 006: Bootstrap generated repositories with a first-run workflow
 
 | Status | Date | Owner | Deciders | Ticket |
 |---|---|---|---|---|

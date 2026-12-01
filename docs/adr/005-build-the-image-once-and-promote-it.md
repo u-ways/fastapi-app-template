@@ -1,4 +1,4 @@
-# 005: Build the image once and promote it
+# ADR 005: Build the image once and promote it
 
 | Status | Date | Owner | Deciders | Ticket |
 |---|---|---|---|---|

@@ -7,7 +7,7 @@
 
 | ADR | Decision | Status |
 |---|---|---|
-| [000](000-service-baseline.md) | Service baseline: what every service from this template provides | Accepted |
+| [000](000-service-baseline.md) | Provide a common service baseline: what every service from this template provides | Accepted |
 | [001](001-use-uv-and-just.md) | Use uv and just as the toolchain | Accepted |
 | [002](002-commit-a-generated-openapi-document.md) | Commit a generated OpenAPI document | Accepted |
 | [003](003-require-jwt-bearer-authentication.md) | Require JWT bearer authentication by default | Accepted |
@@ -30,11 +30,14 @@ Template-only ADRs:
 ## Writing an ADR
 
 - Copy the shape of an existing ADR into `docs/adr/NNN-kebab-title.md`, with the next free number.
+- The heading is `# ADR NNN: <the decision as an imperative>`, for example `# ADR 008: Store orders in
+  PostgreSQL`.
 - The header is a table of Status, Date, Owner, Deciders and Ticket.
 - The sections are, in order: Problem Statement, Decision, Reasons (with a table of the alternatives
   and why they lost), Consequences (Positive / Negative / Neutral), Work needed and Related documents.
 - Keep it under 100 lines and self-contained: a reader should not need the pull request.
-- Add a row to the index above. The contract tests check the sections, the length and the index.
+- Add a row to the index above. The contract tests check the heading, the sections, the length and
+  the index.
 - Supersede rather than rewrite: set the old ADR's status to `Superseded by NNN`.
 
 ___

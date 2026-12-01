@@ -1,4 +1,4 @@
-# 001: Use uv and just as the toolchain
+# ADR 001: Use uv and just as the toolchain
 
 | Status | Date | Owner | Deciders | Ticket |
 |---|---|---|---|---|

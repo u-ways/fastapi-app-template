@@ -1,4 +1,4 @@
-# 007: Start the rebuild on a fresh history
+# ADR 007: Start the rebuild on a fresh history
 
 | Status | Date | Owner | Deciders | Ticket |
 |---|---|---|---|---|

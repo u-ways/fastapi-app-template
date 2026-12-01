@@ -1,4 +1,4 @@
-# 003: Require JWT bearer authentication by default
+# ADR 003: Require JWT bearer authentication by default
 
 | Status | Date | Owner | Deciders | Ticket |
 |---|---|---|---|---|

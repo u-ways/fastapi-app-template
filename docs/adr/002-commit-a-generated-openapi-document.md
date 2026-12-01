@@ -1,4 +1,4 @@
-# 002: Commit a generated OpenAPI document
+# ADR 002: Commit a generated OpenAPI document
 
 | Status | Date | Owner | Deciders | Ticket |
 |---|---|---|---|---|

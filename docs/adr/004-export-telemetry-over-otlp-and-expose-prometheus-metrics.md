@@ -1,4 +1,4 @@
-# 004: Export telemetry over OTLP and expose Prometheus metrics
+# ADR 004: Export telemetry over OTLP and expose Prometheus metrics
 
 | Status | Date | Owner | Deciders | Ticket |
 |---|---|---|---|---|

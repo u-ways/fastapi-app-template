@@ -1112,6 +1112,7 @@ admonitions and ends with a `___` footer.
 
 ADRs live in `docs/adr/NNN-kebab.md`:
 
+- The heading is `# ADR NNN: <imperative title>`, as in the sibling repositories.
 - The header is a table of Status, Date, Owner, Deciders and Ticket.
 - The sections are Problem Statement, Decision, Reasons (with a table of alternatives),
   Consequences (Positive / Negative / Neutral), Work needed and Related documents.
@@ -1122,7 +1123,7 @@ The ADRs are:
 
 | ADR | Decision |
 |---|---|
-| 000 | Service baseline: what every service from this template provides (template-maintainer paragraphs sit in a template-only block) |
+| 000 | Provide a common service baseline: what every service from this template provides (template-maintainer paragraphs sit in a template-only block) |
 | 001 | Use uv and just as the toolchain |
 | 002 | Commit a generated OpenAPI document |
 | 003 | Require JWT bearer authentication by default |

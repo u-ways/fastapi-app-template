@@ -1,4 +1,4 @@
-# 000: Service baseline
+# ADR 000: Provide a common service baseline
 
 | Status | Date | Owner | Deciders | Ticket |
 |---|---|---|---|---|

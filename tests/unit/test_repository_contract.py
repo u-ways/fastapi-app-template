@@ -217,6 +217,7 @@ def adr_files() -> list[str]:
 def test_should_keep_each_adr_short_complete_and_indexed(name: str) -> None:
     text = read_text(f"docs/adr/{name}")
     assert len(text.splitlines()) < 100, f"{name} must be under 100 lines"
+    assert re.match(rf"# ADR {name[:3]}: \S", text), f"{name} must start with '# ADR {name[:3]}: <decision>'"
     assert "| Status | Date | Owner | Deciders | Ticket |" in text, f"{name} needs the header table"
     positions = [text.find(section) for section in _ADR_SECTIONS]
     assert all(p >= 0 for p in positions), f"{name} lacks a required section"
