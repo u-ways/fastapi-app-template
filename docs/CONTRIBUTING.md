@@ -125,6 +125,9 @@ They warn in the last two cases.
 | Integration | `just test-integration-app` | black-box HTTP and log tests against `python -m app` with a containerised stub OIDC provider and a stub OTLP receiver: health, authentication, wide events, trace propagation, OTLP export, OpenAPI serving, listening address and graceful shutdown |
 | Image | `just build-image test-image` | the integration tier against a hardened container of the image (read-only, no capabilities), plus image-only tests: user 65534, labels, no build tools or `.env`, health check, and exit 0 on `docker stop` as PID 1 and under `--init` |
 
+CI runs all three: `Validate` runs `just check`, and `Build` runs the integration tier, then builds
+the image and runs the image tier against it.
+
 Tests are named `test_should_<behaviour>`, use given/when/then comments where the steps are not
 obvious, and give every assert a message.
 

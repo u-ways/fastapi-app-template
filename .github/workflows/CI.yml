@@ -74,11 +74,20 @@ jobs:
       - name: Read the build information
         id: info
         run: just show-build-info >> "$GITHUB_OUTPUT"
-      - name: Build and test the image
+      - name: Run the integration tier, then build and test the image
         env:
           IMAGE_ID: ${{ steps.info.outputs.image-ref }}
           VERSION: ${{ steps.info.outputs.version }}
-        run: just build-image test-image save-image
+        run: just test-integration-app build-image test-image save-image
+      - name: Upload the integration test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-test-reports
+          path: |
+            build/reports/junit-integration.xml
+            build/reports/junit-image.xml
+          if-no-files-found: ignore
       - name: Read the image ID
         id: image
         env:
