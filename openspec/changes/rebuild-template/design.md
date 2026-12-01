@@ -104,7 +104,9 @@ requests only, so applying it earlier would block the force-update.
 
 **Alternatives:**
 
-- Force-push the finished tree in one step. Rejected: this skips PR CI and review.
+- Force-push the finished tree in one step. Rejected: this skips PR CI and review. (For this change
+  the owner's build plan took this path anyway, as the build note says: the review ran on the local
+  `rebuild` branch and CI runs first on `main`, before the rulesets are applied.)
 - Replace `main` with the seed first and build on top of it. Rejected: the template, and everything
   that consumes it, would be broken for the whole build, and a build that runs short would leave it
   broken.
@@ -1176,7 +1178,7 @@ Contract tests check the cross-file agreements that are marked.
 | actions/upload-artifact / download-artifact | v7.0.2 `cf430e030ddbb5b0abf93d22962f4752f3646cd9` / v8.0.2 `9000827ccba6bdab643e8b6fd33ac0654aef8333` | workflows |
 | actions/attest-build-provenance | v4.2.2 `4d101475d8b20a2381f78447822ac1eab6504dd8` | `CI.yml` |
 | actions/configure-pages / upload-pages-artifact / deploy-pages | v6.0.0 `45bfe0192ca1faeb007ade9deae92b16b8254a0d` / v5.0.0 `fc324d3547104276b827a68afc52ff2a11cc49c9` / v5.0.1 `368f82528645a54fb793d4d04e342629a3f51346` | `CI.yml` |
-| oss-security-workflows `security.yml` | first published release (spike S3) | `CI.yml` |
+| oss-security-workflows `security.yml` | v1.0.0 `e9683f08fd9b5379994688a8637b8f376bb00988` (spike S3) | `CI.yml` |
 | Runner | `ubuntu-26.04` (and `macos-26` in `ONBOARDING.yml` only) | workflows (contract test) |
 | Onboarding container | `ubuntu:22.04@sha256:b000e69a…8cdb` | `ONBOARDING.yml` |
 
@@ -1279,7 +1281,7 @@ the recipe table in `docs/CONTRIBUTING.md`; a contract test fails when the two d
 - **[Risk] The `security.yml` interface is not final and has no release yet.** → Mitigation: spike S3
   adapts the caller. If there is no release by implementation time, pin a `main` commit SHA with a
   `# main` comment that links the follow-up issue to re-pin on v1; the contract test accepts that
-  form only with an issue link.
+  form only with an issue link. Outcome: v1.0.0 was released before the switch-over and is pinned.
 - **[Risk] `GITHUB_TOKEN` cannot change workflow files.** → Mitigation: the bootstrap only deletes
   workflow files (S4 verifies this through `createCommitOnBranch`). The fallbacks, in order, are
   `git push` with the token, then leaving the inert workflows in place with a notice to delete them.
