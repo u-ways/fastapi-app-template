@@ -115,6 +115,13 @@ jobs:
       image-artifact: image
       runs-on: ubuntu-26.04
       timeout-minutes: 20
+      # Permissive licences that the licence scan reads by their non-SPDX metadata names and so
+      # denies. Re-check each package before its date; drop a line once the scan maps the name.
+      licences-exclusions: |
+        protobuf,2027-06-01,BSD-3-Clause published as "3-Clause BSD License"
+        pywin32,2027-06-01,PSF-2.0 published as "PSF"; Windows-only transitive dependency
+        rfc3339-validator,2027-06-01,MIT published as "MIT license"
+        uvloop,2027-06-01,MIT or Apache-2.0 published as "MIT License"
 
   publish:
     name: Publish

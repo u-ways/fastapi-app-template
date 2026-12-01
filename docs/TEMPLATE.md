@@ -42,6 +42,8 @@ Until the bootstrap commit lands, CI publishes nothing.
 - [ ] Rename or remove the greetings demo (see below) and add your own routes and tests.
 - [ ] Set `OIDC_ISSUER` and `OIDC_AUDIENCE` for your identity provider where you deploy.
 - [ ] Review `.github/rulesets/` and the required checks.
+- [ ] Review the time-boxed `licences-exclusions` of the `Security` job in `.github/workflows/CI.yml`
+      before their dates; `Security / Result` fails once one expires.
 - [ ] Make the GHCR package public after the first `main` build if your platform pulls anonymously
       (*Package settings → Change visibility*).
 - [ ] Record your own decisions as ADRs from `008` upwards (see `docs/adr/README.md`).
