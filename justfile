@@ -313,17 +313,6 @@ show-pages-source:
     fi
     echo "source=$source"
 
-# Write build/reports/coverage-record.json for a commit from the unit coverage, and print `recorded=true` (for $GITHUB_OUTPUT).
-[group('delivery')]
-[positional-arguments]
-report-coverage *args:
-    @{{uvr}} python -m scripts.platform_integration.coverage_status report "$@"
-
-# Publish the coverage record as the commit status `coverage` (CI only; standard library, needs GH_TOKEN).
-[group('delivery')]
-publish-coverage:
-    python3 -I scripts/platform_integration/coverage_status.py publish
-
 # Push the loaded image as :<sha>, and as :<.project-version> unless that release exists (CI only).
 [group('delivery')]
 publish-image:
@@ -376,6 +365,17 @@ render-manifests *args:
 [positional-arguments]
 set-owner *args:
     {{uvr}} python -m scripts.platform_integration.ownership "$@"
+
+# Write build/reports/coverage-record.json for a commit from the unit coverage, and print `recorded=true` (for $GITHUB_OUTPUT).
+[group('platform')]
+[positional-arguments]
+report-coverage *args:
+    @{{uvr}} python -m scripts.platform_integration.coverage_status report "$@"
+
+# Publish the coverage record as the commit status `coverage` (CI only; standard library; needs GH_TOKEN, GITHUB_REPOSITORY, EXPECTED_SHA).
+[group('platform')]
+publish-coverage:
+    python3 -I scripts/platform_integration/coverage_status.py publish
 
 # >>> template-only
 # Bootstrap this template in place: just bootstrap-template name=<repo> owner=<owner> description=<text> code-owner=<login>.

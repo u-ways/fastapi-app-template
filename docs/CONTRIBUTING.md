@@ -85,8 +85,6 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `show-coverage format="output"` | delivery | prints the unit coverage total for CI outputs or, with `format=markdown`, the job summary |
 | `show-build-info` | delivery | prints the image reference, the version and whether the bootstrap is pending |
 | `show-pages-source` | delivery | prints whether Pages is built by GitHub Actions |
-| `report-coverage *args` | delivery | writes `build/reports/coverage-record.json` for a commit (`sha=`, default `HEAD`) and prints `recorded=true` |
-| `publish-coverage` | delivery | publishes the coverage record as the commit status `coverage` (CI only, needs `GH_TOKEN`) |
 | `publish-image` | delivery | pushes `:<sha>` and the moving `:<.project-version>` (CI only) |
 | `verify-release tag` | delivery | checks a release tag against `.project-version`, `main` and the published image |
 | `promote-image tag` | delivery | points `:X.Y.Z` at the released commit's image |
@@ -94,8 +92,10 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `apply-rulesets` | repository | creates or updates the `Managed:` rulesets from `.github/rulesets/` |
 | `configure-repository` | repository | applies the repository settings, then the rulesets |
 | `check-manifests` | platform | renders the base, `+monitoring`, `+monitoring,canary` and a `namePrefix` overlay plus the Workload into `build/manifests/`, then runs kubeconform, `promtool` on the canary queries and `tests/manifests` (needs a container runtime and network) |
+| `publish-coverage` | platform | publishes the coverage record as the commit status `coverage` on the commit CI tested (CI only, needs `GH_TOKEN`, `GITHUB_REPOSITORY` and `EXPECTED_SHA`) |
 | `render-manifests *args` | platform | prints the Kubernetes manifests for a release: the base plus `components=`, the image `<repository>:<sha>` and the `commit-sha` annotation (`sha=` required, `repository=`) |
 | `render-workload *args` | platform | prints the OpenChoreo Workload that `workload.yaml` converts to, with the pinned `occ` and offline (`image=`, default the `HEAD` image) |
+| `report-coverage *args` | platform | writes `build/reports/coverage-record.json` for a commit (`sha=`, default `HEAD`) and prints `recorded=true` |
 | `set-owner *args` | platform | sets the owning team in `catalog-info.yaml` and the owners of the `*` rule in `.github/CODEOWNERS` (`team=`, `owners=`) |
 
 <!-- >>> template-only -->
