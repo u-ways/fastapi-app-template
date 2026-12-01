@@ -89,7 +89,7 @@ def occ_command(runtime: str, occ_image: str, root: Path, app: str, image: str, 
 
 
 def check_image(image: str) -> str:
-    if not IMAGE_REFERENCE.match(image):
+    if not IMAGE_REFERENCE.fullmatch(image):
         raise common.PlatformError(f"image '{image}' is not an image reference such as ghcr.io/<owner>/<repo>:<sha>")
     return image
 
@@ -130,7 +130,7 @@ def check_components(text: str, root: Path) -> list[str]:
 
 
 def check_repository(repository: str) -> str:
-    if not REPOSITORY.match(repository):
+    if not REPOSITORY.fullmatch(repository):
         raise common.PlatformError(
             f"repository '{repository}' must be a lower-case image repository without a tag or digest, "
             "such as registry.example.org/team/orders-api"

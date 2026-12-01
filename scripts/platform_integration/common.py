@@ -93,7 +93,7 @@ def image_repository(root: Path = ROOT) -> str:
 
 def check_sha(sha: str) -> str:
     """Return `sha` when it is a full 40-character lower-case commit SHA, otherwise fail."""
-    if not FULL_SHA.match(sha):
+    if not FULL_SHA.fullmatch(sha):
         raise PlatformError(f"'{sha}' is not a commit SHA: a full 40-character lower-case SHA is required")
     return sha
 

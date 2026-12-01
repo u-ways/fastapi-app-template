@@ -58,7 +58,16 @@ def test_should_accept_a_full_sha() -> None:
     assert common.check_sha(sha) == sha, "a full SHA passes"
 
 
-@pytest.mark.parametrize("sha", ["8b514a1cb354", "8B514A1CB3540A0F4C4CBF2BD2E0DBF1C3B0A7E1", "", "latest"])
+@pytest.mark.parametrize(
+    "sha",
+    [
+        "8b514a1cb354",
+        "8B514A1CB3540A0F4C4CBF2BD2E0DBF1C3B0A7E1",
+        "8b514a1cb3540a0f4c4cbf2bd2e0dbf1c3b0a7e1\n",
+        "",
+        "latest",
+    ],
+)
 def test_should_refuse_anything_but_a_full_sha(sha: str) -> None:
     with pytest.raises(common.PlatformError, match="full 40-character"):
         common.check_sha(sha)

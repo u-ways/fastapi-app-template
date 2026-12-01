@@ -43,7 +43,7 @@ OWNER_PREFIX = "group:default/"
 
 
 def check_team(team: str) -> str:
-    if not TEAM.match(team):
+    if not TEAM.fullmatch(team):
         raise common.PlatformError(f"team '{team}' is invalid: {TEAM_RULE}")
     return team
 
@@ -54,7 +54,7 @@ def parse_owners(text: str) -> list[str]:
     seen: set[str] = set()
     for word in text.replace(",", " ").split():
         owner = word.removeprefix("@")
-        if not OWNER.match(owner):
+        if not OWNER.fullmatch(owner):
             raise common.PlatformError(f"owner '{word}' is invalid: {OWNER_RULE}")
         if owner.lower() not in seen:
             seen.add(owner.lower())
