@@ -45,8 +45,8 @@ Until the bootstrap commit lands, CI publishes nothing.
 - [ ] Make the GHCR package public after the first `main` build if your platform pulls anonymously
       (*Package settings → Change visibility*).
 - [ ] Record your own decisions as ADRs from `008` upwards (see `docs/adr/README.md`).
-- [ ] Bump `.project-version` and push a `v0.1.0` tag when you are ready for a first release
-      ([RELEASING.md](RELEASING.md)).
+- [ ] Push a `v0.1.0` tag (it must match `.project-version`) when you are ready for a first
+      release, then bump `.project-version` in the next pull request ([RELEASING.md](RELEASING.md)).
 
 ## Repository settings
 

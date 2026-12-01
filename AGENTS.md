@@ -14,7 +14,8 @@ This is also a GitHub template repository. `.github/template/bootstrap.json` and
 push (`.github/workflows/BOOTSTRAP.yml`), and `Template Bootstrap` proves that on every pull request.
 When you add a file that names the template, add it to the manifest's `replace_in` list, or the
 leftover scan fails. Template-only text sits between `template-only` markers like this paragraph and
-is removed by the bootstrap.
+is removed by the bootstrap. The template's specifications and change proposals live in `openspec/`,
+which the bootstrap also removes.
 <!-- <<< template-only -->
 
 ## Inventory
@@ -27,7 +28,6 @@ is removed by the bootstrap.
 | `scripts/` | small maintenance scripts called by recipes |
 | `docs/` | guides and ADRs (`docs/adr/`) |
 | `.github/` | workflows, the toolchain action, rulesets as code, community files |
-| `openspec/` | specifications and change proposals |
 
 ## Conventions
 

@@ -838,6 +838,26 @@ def test_should_leave_the_template_identity_only_where_allowed() -> None:
     assert problems == [], "the template name or owner handle would be left behind:\n" + "\n".join(problems)
 
 
+def agents_inventory() -> list[str]:
+    section = read_text("AGENTS.md").split("## Inventory", 1)[1].split("\n## ", 1)[0]
+    return re.findall(r"^\| `([^`]+)` \|", section, re.MULTILINE)
+
+
+def test_should_list_only_existing_paths_in_the_agents_inventory() -> None:
+    paths = agents_inventory()
+    assert paths, "AGENTS.md has an inventory table"
+    for path in paths:
+        assert (ROOT / path).exists(), f"AGENTS.md lists {path}, which does not exist"
+    if is_template():
+        delete = manifest()["delete"]
+        bootstrap = load_script("bootstrap")
+        for path in paths:
+            probe = Path(path) / "file" if path.endswith("/") else Path(path)  # a file inside a listed directory
+            assert not any(bootstrap.matches(probe, pattern) for pattern in delete), (
+                f"AGENTS.md lists {path}, which the bootstrap deletes; mention it in a template-only block instead"
+            )
+
+
 @template_only
 def test_should_run_the_bootstrap_only_in_generated_repositories() -> None:
     job = workflow("BOOTSTRAP.yml")["jobs"]["bootstrap"]
