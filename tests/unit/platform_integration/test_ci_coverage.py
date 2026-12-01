@@ -53,6 +53,10 @@ def test_should_install_only_just_while_the_token_can_write() -> None:
     (publish,) = [s for s in steps if "run" in s]
     assert publish["run"] == "just publish-coverage", "one just call"
     assert publish["env"]["GH_TOKEN"] == "${{ github.token }}", "the job token"
+    expected = "${{ github.event.pull_request.head.sha || github.sha }}"
+    assert publish["env"]["EXPECTED_SHA"] == expected, "the commit this run tested, not the record's"
+    record = next(s for s in workflow("CI.yml")["jobs"]["validate"]["steps"] if s.get("id") == "coverage-record")
+    assert record["env"]["COVERAGE_SHA"] == expected, "Validate records the same commit"
     assert publish["env"]["COVERAGE_STATUS_OPTIONAL"] == "${{ github.event_name == 'pull_request' }}", "PR 403s warn"
     download = next(s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact@"))
     assert download["with"] == {"name": "test-reports", "path": "build/reports"}, "the record from Validate"

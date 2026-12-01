@@ -8,7 +8,9 @@ Usage:
 build/reports/coverage-record.json and prints `recorded=true` (for $GITHUB_OUTPUT); messages go to stderr.
 `publish` posts the record to the GitHub commit statuses API with GH_TOKEN. It uses only the standard
 library and imports nothing else, so CI runs it with no project dependencies installed while the token
-is in the environment.
+is in the environment. The record comes from a job that ran the tests, so `publish` trusts only its
+figure: the commit and repository come from the runner (EXPECTED_SHA, GITHUB_REPOSITORY) and must match
+the record, and the minimum comes from the checked-out pyproject.toml.
 """
 
 import datetime
@@ -28,8 +30,8 @@ REPORT = Path("build/reports/coverage.json")
 RECORD = Path("build/reports/coverage-record.json")
 SCHEMA_VERSION = 1
 CONTEXT = "coverage"
-FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
-SLUG = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+SLUG = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 
 
 class CoverageError(Exception):
@@ -109,21 +111,46 @@ def report(root: Path, argv: list[str]) -> int:
     return 0
 
 
+def _refuse_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not a number")
+
+
+def _percentage(value: Any) -> bool:
+    """A finite number from 0 to 100 (not a boolean, which JSON would also give as a number)."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value <= 100
+
+
 def load_record(path: Path) -> dict[str, Any]:
-    record: Any = json.loads(path.read_text(encoding="utf-8"))
+    """Read and check the record; NaN, Infinity and figures outside 0 to 100 are refused."""
+    try:
+        record: Any = json.loads(path.read_text(encoding="utf-8"), parse_constant=_refuse_constant)
+    except ValueError as error:
+        raise CoverageError(f"{RECORD} is not valid JSON: {error}") from error
     valid = (
         isinstance(record, dict)
         and record.get("schemaVersion") == SCHEMA_VERSION
         and isinstance(record.get("repository"), str)
-        and SLUG.match(record["repository"])
+        and SLUG.fullmatch(record["repository"])
         and isinstance(record.get("commit"), str)
-        and FULL_SHA.match(record["commit"])
-        and isinstance(record.get("coverage"), int | float)
-        and isinstance(record.get("minimum"), int | float)
+        and FULL_SHA.fullmatch(record["commit"])
+        and _percentage(record.get("coverage"))
+        and _percentage(record.get("minimum"))
     )
     if not valid:
         raise CoverageError(f"{RECORD} is not a schemaVersion {SCHEMA_VERSION} coverage record")
     return dict(record)
+
+
+def trusted_target(record: dict[str, Any], env: dict[str, str]) -> tuple[str, str]:
+    """The repository and commit this run tested, from the runner; the record must name the same."""
+    repository, commit = env.get("GITHUB_REPOSITORY", ""), env.get("EXPECTED_SHA", "")
+    if not SLUG.fullmatch(repository) or not FULL_SHA.fullmatch(commit):
+        raise CoverageError("GITHUB_REPOSITORY and EXPECTED_SHA (the full SHA this run tested) are required")
+    if record["repository"].lower() != repository.lower():
+        raise CoverageError(f"{RECORD} names repository {record['repository']}, but this run is for {repository}")
+    if record["commit"] != commit:
+        raise CoverageError(f"{RECORD} names commit {record['commit']}, but this run tested {commit}")
+    return repository, commit
 
 
 def publish(root: Path, argv: list[str], env: dict[str, str]) -> int:
@@ -138,12 +165,17 @@ def publish(root: Path, argv: list[str], env: dict[str, str]) -> int:
     token = env.get("GH_TOKEN", "")
     if not token:
         raise CoverageError("GH_TOKEN is required to publish the coverage status")
+    repository, commit = trusted_target(record, env)
+    pyproject = root / "pyproject.toml"
+    if not pyproject.is_file():
+        raise CoverageError("pyproject.toml is missing: publish reads the coverage gate from the checkout")
+    record["minimum"] = gate(pyproject)[0]  # the gate as checked out here, never the record's copy
     payload: dict[str, str] = {"state": state(record), "context": CONTEXT, "description": describe(record)}
-    if env.get("GITHUB_RUN_ID") and env.get("GITHUB_REPOSITORY"):
+    if env.get("GITHUB_RUN_ID", "").isdigit():
         server = env.get("GITHUB_SERVER_URL") or "https://github.com"
-        payload["target_url"] = f"{server}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"
+        payload["target_url"] = f"{server}/{repository}/actions/runs/{env['GITHUB_RUN_ID']}"
     api = (env.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
-    url = f"{api}/repos/{record['repository']}/statuses/{record['commit']}"
+    url = f"{api}/repos/{repository}/statuses/{commit}"
     request = urllib.request.Request(  # noqa: S310 (the API URL comes from the runner's environment)
         url,
         data=json.dumps(payload).encode(),
@@ -156,7 +188,7 @@ def publish(root: Path, argv: list[str], env: dict[str, str]) -> int:
             "X-GitHub-Api-Version": "2022-11-28",
         },
     )
-    where = f"{record['repository']}@{record['commit']}"
+    where = f"{repository}@{commit}"
     try:
         with urllib.request.urlopen(request, timeout=30):  # noqa: S310 (see above)
             pass

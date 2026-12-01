@@ -91,9 +91,11 @@ jobs:
         uses: ./.github/actions/setup-env
         with:
           install-uv: "false"
+      # The record comes from a job that ran untrusted code: publish only for the commit this run tested.
       - name: Publish the coverage status
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           COVERAGE_STATUS_OPTIONAL: ${{ github.event_name == 'pull_request' }}
         run: just publish-coverage
 
