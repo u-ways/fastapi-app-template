@@ -89,9 +89,9 @@ check-types:
 check-commit-message msg:
     scripts/check-commit-message.sh {{quote(msg)}}
 
-# Run every local gate: format, lint, types and the unit tier with coverage.
+# Run every local gate: format, lint, types, OpenAPI drift and the unit tier with coverage.
 [group('development')]
-check: check-format check-lint check-types test-app
+check: check-format check-lint check-types check-openapi test-app
 
 # Build the wheel into build/dist/.
 [group('application')]
@@ -110,3 +110,18 @@ run-app:
 test-app:
     mkdir -p build/reports
     {{uvr}} pytest tests/unit --cov=app --cov-branch --cov-report=term-missing --cov-report=xml:build/reports/coverage.xml --cov-report=json:build/reports/coverage.json --junitxml=build/reports/junit-unit.xml
+
+# Write the OpenAPI document generated from the code to docs/api/openapi.json.
+[group('application')]
+export-openapi:
+    {{uvr}} python scripts/openapi.py export
+
+# Fail with a diff when docs/api/openapi.json differs from the code.
+[group('application')]
+check-openapi:
+    {{uvr}} python scripts/openapi.py check
+
+# Build the static API reference (ReDoc) for GitHub Pages into build/site/.
+[group('application')]
+build-docs:
+    {{uvr}} python scripts/openapi.py site build/site
