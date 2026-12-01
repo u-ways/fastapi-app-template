@@ -109,11 +109,127 @@ that would create a second `component:default/<app>` entity.
 
 ## Plain Kubernetes
 
+[`deploy/kubernetes/`](../deploy/kubernetes) deploys the service to any cluster, OpenChoreo or not:
+
+| Path | Adds | Needs |
+|---|---|---|
+| `base/` | a ServiceAccount, a Deployment (2 replicas) and a ClusterIP Service on port 80, no namespace | nothing |
+| `components/monitoring/` | a PodMonitor scraping `/metrics` on port `http` every 15 s | the Prometheus Operator |
+| `components/canary/` | a Rollout (`workloadRef` to the Deployment, now at 0 replicas) and the AnalysisTemplate `success-rate` | Argo Rollouts, and `monitoring` |
+
+Every pod template meets the platform's admission rules: user and group 65534, `runAsNonRoot`,
+`RuntimeDefault` seccomp, no service account token, no privilege escalation, a read-only root
+filesystem, all capabilities dropped, CPU and memory requests and limits, and the probes of
+[At a glance](#at-a-glance).
+
+Render a release and apply it:
+
+```sh
+just render-manifests sha=<40-hex sha> > release.yaml                                 # base only
+just render-manifests sha=<40-hex sha> components=monitoring,canary > release.yaml   # with the canary
+kubectl apply --namespace orders --filename release.yaml
+```
+
+`render-manifests` writes a generated overlay to `build/render/` and prints the pinned kustomize build:
+the image becomes `ghcr.io/<owner>/<repo>:<sha>` (or `repository=<image repository>`), and the
+Deployment, its pod template and the Rollout carry the annotation `commit-sha: <sha>`. A SHA shorter
+than 40 characters is refused. To keep your own overlay instead, point it at `deploy/kubernetes/base`
+and the components, and set the same `images` entry and `commonAnnotations`.
+
+The identity settings come from an optional ConfigMap named `<app>-config` (and secrets from an
+optional Secret `<app>-secrets`). Without them the pod does not start, as the service intends while
+authentication is on:
+
+```sh
+kubectl create configmap <app>-config --namespace orders \
+  --from-literal=OIDC_ISSUER=https://idp.example.org/realms/main \
+  --from-literal=OIDC_AUDIENCE=<app> \
+  --from-literal=OIDC_JWKS_URL=https://idp.example.org/realms/main/protocol/openid-connect/certs
+```
+
+The components need their CRDs. Check them before you enable either:
+
+```sh
+kubectl get crd rollouts.argoproj.io analysistemplates.argoproj.io podmonitors.monitoring.coreos.com
+```
+
+A stock kube-prometheus-stack selects only PodMonitors labelled with its release name. Add the label
+in your overlay (it labels every object, which is harmless):
+
+```yaml
+labels:
+  - pairs:
+      release: kube-prometheus-stack   # your Helm release name
+```
+
+> [!WARNING]
+> A PodMonitor that no Prometheus selects leaves the canary unmeasured, and the `canary-scraped`
+> metric then aborts every canary. Check that Prometheus lists the target before the first release.
+
+The AnalysisTemplate's `prometheus-address` argument defaults to
+`http://prometheus-operated.monitoring.svc.cluster.local:9090`, the Service the Prometheus Operator
+creates for a Prometheus in the `monitoring` namespace. Override it in the Rollout's analysis
+arguments, for example for the oss-platform observability plane:
+
+```yaml
+patches:
+  - target:
+      kind: Rollout
+    patch: |-
+      - op: add
+        path: /spec/strategy/canary/analysis/args/-
+        value:
+          name: prometheus-address
+          value: http://openchoreo-observability-prometheus.openchoreo-observability-plane.svc.cluster.local:9091
+```
+
+Enabling `canary` on a running base scales the Deployment to 0 in the same apply, while the Rollout's
+first pods start: expect a capacity gap of about one pod start-up. Where no policy requires Rollouts,
+avoid it in two steps: apply only the Rollout and the AnalysisTemplate from the canary render, wait
+until `kubectl argo rollouts status <app>` reports Healthy, then apply the whole render, which scales
+the Deployment to 0. Where the platform's production policy applies, the single step is the only one
+it admits.
+
+Images on GHCR are private until you change the package's visibility. Make the package public once
+(*Package settings → Change visibility*), or let the ServiceAccount pull with a secret:
+
+```yaml
+patches:
+  - target:
+      kind: ServiceAccount
+    patch: |-
+      - op: add
+        path: /imagePullSecrets
+        value:
+          - name: ghcr-pull
+```
+
 ## Release evidence
 
 ## Canary drills
 
 ## Upgrading tool pins
+
+The platform recipes run their tools from images pinned by tag and digest in one block at the top of
+the [justfile](../justfile), with kubeconform's schema locations pinned to commits:
+
+| Pin | Tool | Bump with |
+|---|---|---|
+| `kustomize_image` | kustomize, for `render-manifests` | any kustomize release |
+| `kubeconform_image`, `k8s_schema_version`, `k8s_schema_url`, `crd_schema_url` | kubeconform and its schemas | a newer commit of each schema repository; the Kubernetes version must exist in that commit |
+| `occ_image` | the OpenChoreo CLI, for `render-workload` | the platform's OpenChoreo release only, together with the descriptor schema in `tests/unit/platform_integration/schemas/` |
+| `promtool_image` | `promtool` from the Prometheus image on `quay.io` | the platform's Prometheus version |
+
+To bump one, take the new tag's digest (for example `docker buildx imagetools inspect <image>:<tag>`),
+replace the tag and the digest together, and run:
+
+```sh
+just check              # the pin format test and every unit-tier contract
+just check-manifests    # renders, kubeconform, promtool and tests/manifests with the new pin
+```
+
+Dependabot does not bump these pins: `occ` must move in lockstep with the platform, and the schema
+locations are commits, not images.
 
 ___
 

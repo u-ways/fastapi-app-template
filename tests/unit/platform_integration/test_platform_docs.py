@@ -94,3 +94,27 @@ def test_should_fail_when_a_third_setting_is_listed() -> None:
     )
     assert supplied_settings(document) == ["OIDC_AUDIENCE", "OIDC_ISSUER", "OIDC_JWKS_URL"], "three are found"
     assert supplied_settings(document) != ["OIDC_ISSUER", "OIDC_JWKS_URL"], "so the contract check fails"
+
+
+PREREQUISITES = (
+    "rollouts.argoproj.io",
+    "podmonitors.monitoring.coreos.com",
+    "release:",
+    "prometheus-address",
+    "imagePullSecrets",
+)
+
+
+def prerequisite_problems(document: str) -> list[str]:
+    body = section(document, "Plain Kubernetes")
+    return [f"the Plain Kubernetes section of {GUIDE} must cover {term}" for term in PREREQUISITES if term not in body]
+
+
+def test_should_cover_the_plain_cluster_prerequisites() -> None:
+    assert prerequisite_problems(read_text(GUIDE)) == [], "CRDs, release label, address and pull secrets"
+
+
+@pytest.mark.parametrize("term", PREREQUISITES)
+def test_should_fail_when_a_prerequisite_is_removed(term: str) -> None:
+    document = read_text(GUIDE).replace(term, "removed")
+    assert f"the Plain Kubernetes section of {GUIDE} must cover {term}" in prerequisite_problems(document)
