@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import re
+import sys
 from collections.abc import Iterator
 
 import pytest
@@ -74,3 +75,14 @@ def test_should_configure_the_root_logger_once(capsys: pytest.CaptureFixture[str
     output = capsys.readouterr().out.splitlines()
     assert len(output) == 1, "one handler only, even after two calls"
     assert json.loads(output[0])["logger"] == "uvicorn.error", "uvicorn's logger reaches the JSON handler"
+
+
+def test_should_silence_the_access_log(capsys: pytest.CaptureFixture[str]) -> None:
+    # Given uvicorn's default logging, as the uvicorn CLI (`just run-app`) installs it
+    logging.getLogger("uvicorn.access").addHandler(logging.StreamHandler(sys.stdout))
+    # When the app configures logging
+    configure_logging("INFO", "svc", "1.0.0")
+    logging.getLogger("uvicorn.access").info('127.0.0.1:1234 - "GET /greetings/ada?secret=x HTTP/1.1" 200')
+    # Then no access line reaches stdout, so every line stays JSON
+    assert not logging.getLogger("uvicorn.access").hasHandlers(), "uvicorn sees no access log handler"
+    assert capsys.readouterr().out == "", "the wide event is the only per-request line"

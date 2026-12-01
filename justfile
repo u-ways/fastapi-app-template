@@ -107,7 +107,7 @@ run-app:
     OIDC_ISSUER="${OIDC_ISSUER:-http://127.0.0.1:${OIDC_PORT:-8085}/default}" \
     OIDC_AUDIENCE="${OIDC_AUDIENCE:-{{app_name}}}" \
     OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-http://127.0.0.1:${OTLP_HTTP_PORT:-4318}}" \
-    {{uvr}} uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port "${APP_PORT:-8080}"
+    {{uvr}} uvicorn app.main:create_app --factory --reload --no-access-log --host 127.0.0.1 --port "${APP_PORT:-8080}"
 
 # Run the unit tier with branch coverage (gate 85%) and write reports to build/reports/.
 [group('application')]

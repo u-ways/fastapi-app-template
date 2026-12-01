@@ -1233,7 +1233,7 @@ the recipe table in `docs/CONTRIBUTING.md`; a contract test fails when the two d
 | development | `check-commit-message msg` | `scripts/check-commit-message.sh {{quote(msg)}}` |
 | development | `check` | `check-format check-lint check-types check-openapi test-app` |
 | application | `build-app` | `uv sync --locked` plus `uv build --wheel` into `build/dist` |
-| application | `run-app` | `compose up -d oidc dashboard` (added in task 10.4; the first version in task 4.4 runs the source only), then `uvicorn app.main:create_app --factory --reload` on 127.0.0.1:8080 with local OIDC and OTLP settings |
+| application | `run-app` | `compose up -d oidc dashboard` (added in task 10.4; the first version in task 4.4 runs the source only), then `uvicorn app.main:create_app --factory --reload --no-access-log` on 127.0.0.1:8080 with local OIDC and OTLP settings (the app also silences `uvicorn.access` itself) |
 | application | `test-app` | `pytest tests/unit` with coverage and reports |
 | application | `test-integration-app` | `pytest tests/integration --target=process` |
 | application | `export-openapi` / `check-openapi` | `scripts/openapi.py export` / `scripts/openapi.py check` |

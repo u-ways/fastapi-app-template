@@ -6,7 +6,7 @@
       "type": "debugpy",
       "request": "launch",
       "module": "uvicorn",
-      "args": ["app.main:create_app", "--factory", "--reload", "--host", "127.0.0.1", "--port", "8080"],
+      "args": ["app.main:create_app", "--factory", "--reload", "--no-access-log", "--host", "127.0.0.1", "--port", "8080"],
       "envFile": "${workspaceFolder}/.env",
       "justMyCode": true
     }
