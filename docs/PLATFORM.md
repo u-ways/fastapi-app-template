@@ -77,6 +77,36 @@ appends what `workload.yaml` does not set, and it never needs to change `OIDC_AU
 
 ## Ownership
 
+Two files record who owns the service, in the formats the platform's `osp` writes:
+
+| File | Holds | Template default |
+|---|---|---|
+| [`catalog-info.yaml`](../catalog-info.yaml) | a Backstage `Component` entity named after the app, with `spec.owner: group:default/<team>` and the annotation `github.com/project-slug: <owner>/<repo>` | `group:default/platform` |
+| [`.github/CODEOWNERS`](../.github/CODEOWNERS) | comments, then the default rule `*` with the team's code owners as its first rule; path rules may follow | the repository owner |
+
+A team name is 2 to 24 characters of lowercase letters, digits and single hyphens, starting with a
+letter and ending with a letter or digit (the platform's team rule); a team has 1 to 10 code owners,
+each a GitHub login or `org/team`. `just check` enforces both formats. `catalog-info.yaml` has no
+`metadata.description`, because the bootstrap cannot write free text into YAML safely; the portal
+shows the description `osp` sets on the Component.
+
+`osp app create` and `osp app owner set` set `spec.owner` and `github.com/project-slug`, and give the
+`*` rule the team's code owners. Without `osp`, make the same edit with:
+
+```sh
+just set-owner team=payments owners="alice bob"   # spec.owner and the * rule; nothing else changes
+```
+
+It validates the team and the owners first and writes neither file when either is invalid. It
+de-duplicates owners case-insensitively (first spelling kept), inserts a missing `*` rule after the
+leading comments, refuses a `*` rule that is not the first rule (moving it would change which owners
+apply), and keeps comments, other keys and other rules byte for byte. Running it twice changes nothing.
+
+Which record is authoritative: the OpenChoreo portal shows the owner from the annotation `osp` sets on
+the OpenChoreo Component. `catalog-info.yaml` serves `osp` (validation, its bootstrap wait and ownership
+edits) and stand-alone Backstage instances. Do not register it as a location in the OpenChoreo portal:
+that would create a second `component:default/<app>` entity.
+
 ## Plain Kubernetes
 
 ## Release evidence
