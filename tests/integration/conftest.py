@@ -1,6 +1,7 @@
 """Fixtures for the black-box integration tier: `--target=process` (default) or `--target=image`."""
 
 import os
+import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -41,6 +42,18 @@ def image_id(target: str) -> str | None:
     if target == "image" and not os.environ.get("IMAGE_ID"):
         pytest.fail("--target=image needs IMAGE_ID (run: just build-image test-image)")
     return os.environ.get("IMAGE_ID") if target == "image" else None
+
+
+@pytest.fixture(scope="session")
+def expected_version(image_id: str | None) -> str:
+    """The version the service reports: the image's version label, or DEV-SNAPSHOT for a source run."""
+    if image_id is None:
+        return "DEV-SNAPSHOT"  # the process target drops every inherited BUILD_* variable
+    label = '{{index .Config.Labels "org.opencontainers.image.version"}}'
+    result = subprocess.run(
+        ["docker", "image", "inspect", "--format", label, image_id], capture_output=True, text=True, check=True
+    )
+    return result.stdout.strip()
 
 
 @pytest.fixture(scope="session")

@@ -85,9 +85,9 @@ def test_should_serve_hardened_as_65534(image: str, run: list[str]) -> None:
     uid = docker("exec", name, "python", "-c", "print(open('/proc/1/status').read().split('Uid:')[1].split()[0])")
     assert uid == "65534", "the process runs with UID 65534"
     health = httpx.get(f"http://127.0.0.1:{port}/health").json()
-    assert health["metadata"]["buildSha"] == docker(
-        "image", "inspect", "--format", '{{index .Config.Labels "org.opencontainers.image.revision"}}', image
-    ), "/health reports the image's build"
+    labels = json.loads(docker("image", "inspect", "--format", "{{json .Config.Labels}}", image))
+    assert health["metadata"]["buildSha"] == labels["org.opencontainers.image.revision"], "the image's commit"
+    assert health["version"] == labels["org.opencontainers.image.version"], "the image's version"
 
 
 def test_should_ship_no_build_tooling_or_env_files(image: str) -> None:
