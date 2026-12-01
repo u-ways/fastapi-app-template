@@ -349,6 +349,12 @@ configure-repository:
 render-workload *args:
     @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render workload "$@"
 
+# Print the Kubernetes manifests for a release: just render-manifests sha=<40-hex sha> [components=monitoring,canary] [repository=<image repository>].
+[group('platform')]
+[positional-arguments]
+render-manifests *args:
+    @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render manifests "$@"
+
 # Set the owning team and the default code owners: just set-owner team=<team> owners="<login> [<login> ...]".
 [group('platform')]
 [positional-arguments]
