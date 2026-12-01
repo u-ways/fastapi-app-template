@@ -18,11 +18,19 @@ notice() {
     fi
 }
 
+# Called as an `if` condition, where set -e does not apply, so every failure exits explicitly.
 release_exists() {
     local count
     count=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" \
-        --jq "[.[] | select(.ref == \"refs/tags/v$VERSION\")] | length")
-    [ "$count" != "0" ]
+        --jq "[.[] | select(.ref == \"refs/tags/v$VERSION\")] | length") || {
+        echo "error: looking up the release tag v$VERSION failed" >&2
+        exit 1
+    }
+    if ! [[ $count =~ ^[0-9]+$ ]]; then
+        echo "error: looking up the release tag v$VERSION returned '$count', not a count" >&2
+        exit 1
+    fi
+    [ "$count" -gt 0 ]
 }
 
 "$runtime" push "$IMAGE_ID" >&2
