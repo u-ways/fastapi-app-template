@@ -1,0 +1,11 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: fastapi-app-template
+  annotations:
+    github.com/project-slug: u-ways/fastapi-app-template
+  tags: [python, fastapi]
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/platform
