@@ -12,6 +12,7 @@
 | [002](002-commit-a-generated-openapi-document.md) | Commit a generated OpenAPI document | Accepted |
 | [003](003-require-jwt-bearer-authentication.md) | Require JWT bearer authentication by default | Accepted |
 | [004](004-export-telemetry-over-otlp-and-expose-prometheus-metrics.md) | Export telemetry over OTLP and expose Prometheus metrics | Accepted |
+| [005](005-build-the-image-once-and-promote-it.md) | Build the image once and promote it | Accepted |
 
 <!-- >>> template-only -->
 Template-only ADRs:

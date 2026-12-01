@@ -211,7 +211,7 @@ The unit tier SHALL include tests that assert the repository's build and tooling
 - `pyproject.toml` references no file outside the image build context.
 
 #### Scenario: Python version mismatch
-- **WHEN** `.python-version` says `3.14` while the `Dockerfile` runtime base is Python 3.15 and `just check` runs
+- **WHEN** `.python-version` says `3.14` while the `Dockerfile` installs Python 3.15 and `just check` runs
 - **THEN** the contract tests fail and name both files
 
 ### Requirement: Onboarding is checked on Ubuntu 22.04 and macOS

@@ -107,7 +107,7 @@ tags use. Once release `v<X.Y.Z>` exists, the image tag `<X.Y.Z>` SHALL stay on 
 
 ### Requirement: Pinned base images
 Every `FROM` in the `Dockerfile` SHALL name its image by tag and `sha256` digest. The Python minor
-version of the runtime base SHALL equal the one in `.python-version`.
+version that the image installs SHALL equal the one in `.python-version`.
 
 #### Scenario: Unpinned base rejected
 - **WHEN** a `FROM python:3.15-slim` line without a digest is committed and `just check` runs

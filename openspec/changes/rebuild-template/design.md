@@ -107,8 +107,8 @@ requests only, so applying it earlier would block the force-update.
 
 ### D2. Python 3.15 and a `src/app` package with a fixed import name
 
-`.python-version` is `3.15`, `requires-python = ">=3.15,<3.16"`, and the runtime base is
-`python:3.15.2-slim-trixie`.
+`.python-version` is `3.15` and `requires-python = ">=3.15,<3.16"`. The image installs CPython 3.15
+(3.15.2 with uv 0.13.10) with uv onto a distroless runtime; spike S2 took the D13 fallback.
 
 The import package is always `app` (`src/app`). Only the distribution name changes per repository.
 The distribution name is written once in code, as `DISTRIBUTION = "fastapi-app-template"` in
@@ -455,6 +455,22 @@ document.
 | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_SDK_DISABLED` | standard | read by the SDK |
 
 ### D13. Container image: uv multi-stage on Debian slim, with distroless as the fallback
+
+**Spike S2 outcome (1 December 2026): the fallback is adopted.** The pinned grype 0.122.1 found
+0 critical and 82 high findings (all `wont-fix` in Debian) in an image on the slim base below, above
+the platform's admission count (0 critical, at most 3 high). The committed `Dockerfile` therefore
+uses three stages: `ghcr.io/astral-sh/uv:0.13.10` (unchanged; still the single uv pin);
+a builder on `debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0`
+that runs `uv python install ${PYTHON_VERSION}` into `/opt/python` (`UV_PYTHON_PREFERENCE=only-managed`),
+removes tests, Tk, pip, headers and `ensurepip` from it, and syncs `/opt/venv`; and a runtime on
+`gcr.io/distroless/cc-debian13:latest@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44`
+(the C/C++ runtime is needed: pydantic-core, cryptography and watchfiles link `libgcc_s`, protobuf's
+upb links `libstdc++`). `ARG PYTHON_VERSION=3.15` is the image's Python minor; a contract test keeps it
+equal to `.python-version`, and the patch follows the pinned uv. The final image scans at 0 critical
+and 18 high, all `wont-fix` in the distroless base's Debian packages (libssl3t64, libc6 and the GCC
+runtime), so it passes the security workflow's default `CRITICAL|fixed` gate but is still above the
+platform's admission count; oss-platform `add-capstone-demo` D8 surfaces that before staging. Labels,
+arguments, user, `HEALTHCHECK` and `CMD` are as in the outline below, which is otherwise superseded.
 
 `Dockerfile` outline:
 
@@ -1109,7 +1125,9 @@ Contract tests check the cross-file agreements that are marked.
 | uv | 0.13.10 | the `Dockerfile` `FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea…774f`; `setup-env` reads it from there |
 | uv_build | `>=0.13.10,<0.14` | `pyproject.toml` `[build-system]` |
 | just (CI) | 1.59.0 | `.github/actions/setup-env/action.yml` |
-| Python base | `python:3.15.2-slim-trixie@sha256:08a4…abc8e` | `Dockerfile` |
+| Builder base | `debian:trixie-slim@sha256:8aa5…44a0` (S2 fallback) | `Dockerfile` |
+| Runtime base | `gcr.io/distroless/cc-debian13:latest@sha256:e834…5c44` (S2 fallback) | `Dockerfile` |
+| Image Python | `ARG PYTHON_VERSION=3.15` (3.15.2 through uv 0.13.10) | `Dockerfile`; must match `.python-version` (contract test) |
 | fastapi | 0.165.0 (starlette 1.10.0 locked; brings `opentelemetry-api>=1.44.0` as a hard dependency) | `pyproject.toml` |
 | uvicorn[standard] | 0.55.0 | `pyproject.toml` |
 | pydantic / pydantic-settings | 2.14.4 / 2.16.3 | `pyproject.toml` |
@@ -1226,7 +1244,9 @@ the recipe table in `docs/CONTRIBUTING.md`; a contract test fails when the two d
   full-URL exclusion regexes such as
   `^https?://[^/]+(/health|/health/liveness|/metrics|/docs|/docs/oauth2-redirect|/redoc|/openapi\.json)$`.
 - **[Risk] The Debian slim base may exceed the platform's CVE gate.** → Mitigation: spike S2 measures
-  this with grype; the fallback is distroless `cc-debian13` with a uv-managed CPython.
+  this with grype; the fallback is distroless `cc-debian13` with a uv-managed CPython. Outcome: taken
+  (82 high on slim, 18 high on distroless, 0 critical on both, all `wont-fix`); the platform's
+  admission count of at most 3 high is still exceeded and is handled by the platform (D13).
 - **[Risk] The `security.yml` interface is not final and has no release yet.** → Mitigation: spike S3
   adapts the caller. If there is no release by implementation time, pin a `main` commit SHA with a
   `# main` comment that links the follow-up issue to re-pin on v1; the contract test accepts that
