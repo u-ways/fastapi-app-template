@@ -543,8 +543,10 @@ AnalysisTemplate, substitutes the argument defaults plus `namespace=demo` and
 (1). Guard cases: canary `up` 1 (1), canary `up` 0 (0), no `up` series for the canary hash (0).
 Verified on 2026-12-01: the five success-rate cases pass with this query, and the naive form
 without the `> 0) or vector(1)` denominator guard returns an empty result and NaN for the idle
-cases. The three guard cases were added when the platform added its guard and are unverified until
-task 1.2 runs them.
+cases. The three guard cases were added when the platform added its guard; task 1.2 ran all eight cases
+on 2026-12-01 with the pinned digests and they pass, while the naive success-rate form returns
+nothing for the idle and stable-only cases and NaN for flat counters, and a guard without
+`or vector(0)` returns nothing for both unscraped cases. All four pinned digests still resolve.
 
 A unit test also compares each of the template's two queries, whitespace collapsed, with
 `tests/unit/platform_integration/fixtures/platform-canary-scraped.promql` and
