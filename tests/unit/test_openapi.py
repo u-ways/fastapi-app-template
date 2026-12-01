@@ -1,14 +1,20 @@
 """Tests for the OpenAPI document: security declarations match behaviour."""
 
+import json
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 import respx
 from fastapi.testclient import TestClient
+from openapi_spec_validator import validate
 
+from app import DISTRIBUTION, docs
 from app.main import create_app
 from tests.support.apps import anonymous_settings
+from tests.support.repository import ROOT
+from tests.support.scripts import load_script
 from tests.support.tokens import AUDIENCE, ISSUER, JWKS_URL, RSA_KEY, jwks
 
 
@@ -51,3 +57,71 @@ def test_should_answer_401_exactly_where_bearer_auth_is_declared(client: TestCli
             assert response.status_code != 401, f"{method.upper()} {path} declares security: []"
         checked += 1
     assert checked >= 5, "every operation was walked"
+
+
+def test_should_serve_docs_with_pinned_assets() -> None:
+    with TestClient(create_app(anonymous_settings())) as client:
+        swagger = client.get("/docs").text
+        redoc = client.get("/redoc").text
+        redirect = client.get("/docs/oauth2-redirect")
+    assert docs.SWAGGER_JS_URL in swagger, "Swagger UI loads the pinned bundle"
+    assert docs.SWAGGER_CSS_URL in swagger, "Swagger UI loads the pinned stylesheet"
+    assert "swagger-ui-dist@5.36.0" in swagger, "Swagger UI is pinned to 5.36.0"
+    assert docs.REDOC_JS_URL in redoc, "ReDoc loads the pinned bundle"
+    assert "redoc@2.5.4" in redoc, "ReDoc is pinned to 2.5.4"
+    assert "fonts.googleapis.com" not in redoc, "no third-party fonts"
+    assert redirect.status_code == 200, "the OAuth2 redirect page is served"
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_should_hide_docs_when_disabled(path: str) -> None:
+    with TestClient(create_app(anonymous_settings(docs_enabled=False))) as client:
+        assert client.get(path).status_code == 404, f"DOCS_ENABLED=false removes {path}"
+
+
+def test_should_export_the_same_document_whatever_the_settings() -> None:
+    openapi = load_script("openapi")
+    first = openapi.generate(anonymous_settings(build_version="9.9.9", otel_sdk_disabled=True))
+    second = openapi.generate(
+        anonymous_settings(
+            auth_enabled=True, oidc_issuer=ISSUER, oidc_audience=AUDIENCE, build_version="1.0.0", otel_sdk_disabled=True
+        )
+    )
+    assert first == second, "BUILD_VERSION and AUTH_ENABLED do not change the export"
+    assert first == (ROOT / "docs" / "api" / "openapi.json").read_text(), "the committed document is current"
+
+
+def test_should_commit_a_valid_openapi_document() -> None:
+    document = json.loads((ROOT / "docs" / "api" / "openapi.json").read_text())
+    validate(document)
+    assert document["info"]["title"] == DISTRIBUTION, "the title is the distribution name"
+    assert document["info"]["version"] == (ROOT / ".project-version").read_text(), "the version is .project-version"
+
+
+def test_should_describe_the_health_contract() -> None:
+    schemas = json.loads((ROOT / "docs" / "api" / "openapi.json").read_text())["components"]["schemas"]
+    assert schemas["Status"]["enum"] == ["UP", "WARN", "DOWN"], "Status is UP, WARN or DOWN"
+    assert set(schemas["Check"]["properties"]) == {"name", "description", "status"}, "Check fields"
+    assert set(schemas["HealthResponse"]["properties"]) == {"status", "version", "checks", "metadata"}, "fields"
+    assert set(schemas["HealthMetadata"]["properties"]) == {"buildSha", "buildDate"}, "metadata uses camelCase"
+
+
+def test_should_report_drift_with_the_export_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    openapi = load_script("openapi")
+    stale = tmp_path / "openapi.json"
+    stale.write_text(openapi.generate().replace('"summary": "Greet someone"', '"summary": "Old"'))
+    monkeypatch.setattr(openapi, "DOCUMENT", stale)
+    assert openapi.check() == 1, "a stale document fails the check"
+    captured = capsys.readouterr()
+    assert "just export-openapi" in captured.err, "the error names the fix"
+    assert '+        "summary": "Greet someone",' in captured.out, "a diff is printed"
+
+
+def test_should_build_the_pages_site(tmp_path: Path) -> None:
+    openapi = load_script("openapi")
+    assert openapi.main(["site", str(tmp_path / "site")]) == 0, "the site builds"
+    assert (tmp_path / "site" / "openapi.json").read_text() == (ROOT / "docs" / "api" / "openapi.json").read_text()
+    assert docs.REDOC_JS_URL in (tmp_path / "site" / "index.html").read_text(), "the page loads pinned ReDoc"
+    assert openapi.main(["nonsense"]) == 2, "unknown commands print usage"

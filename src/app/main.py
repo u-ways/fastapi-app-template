@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from app.auth import AuthenticationMiddleware, JwksCache, TokenVerifier, install_security_schema
 from app.clients import HttpClients
 from app.context import RequestContextMiddleware
+from app.docs import OPENAPI_URL, install_docs
 from app.faults import FaultInjectionMiddleware
 from app.greetings.router import router as greetings_router
 from app.health.checks import AuthenticationCheck, FaultInjectionCheck, HealthCheck, HttpDependencyCheck
@@ -48,6 +49,9 @@ def create_app(settings: Settings | None = None, telemetry: Telemetry | None = N
         version=settings.build_version,
         lifespan=lifespan,
         telemetry=telemetry.fastapi_config(),
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=OPENAPI_URL if settings.docs_enabled else None,
     )
     verifier = TokenVerifier(settings, JwksCache(settings, clients)) if settings.auth_enabled else None
     app.state.settings = settings
@@ -71,5 +75,7 @@ def create_app(settings: Settings | None = None, telemetry: Telemetry | None = N
     if metrics is not None:
         metrics.install(app)
     app.include_router(greetings_router)
+    if settings.docs_enabled:
+        install_docs(app)
     install_security_schema(app)
     return app
