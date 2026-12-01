@@ -47,7 +47,9 @@ which the bootstrap also removes.
 
 1. `just check-format`
 2. `just check`
-3. `just build-image test-image`
+3. `just check-manifests`, when `workload.yaml`, `deploy/kubernetes/`, `tests/manifests/` or the tool
+   pins in the justfile change
+4. `just build-image test-image`
 
 ___
 

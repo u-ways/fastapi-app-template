@@ -89,7 +89,8 @@ Run `just` to list every recipe.
 │   └── greetings/           the demo resource
 ├── tests/
 │   ├── unit/                in-process tests and repository contract tests
-│   └── integration/         black-box tests against a process or the image
+│   ├── integration/         black-box tests against a process or the image
+│   └── manifests/           tests on the rendered Kubernetes manifests and Workload
 ├── scripts/                 scripts the recipes call
 ├── deploy/kubernetes/       kustomize base plus the monitoring and canary components
 ├── docs/                    guides, ADRs and the committed OpenAPI document
@@ -111,8 +112,13 @@ Run `just` to list every recipe.
 - **Image tier** (`just build-image test-image`): the same integration tests against a hardened
   container of the image, plus image-only checks (user, labels, no build tools, health check, graceful
   stop).
+- **Manifests** (`just check-manifests`): renders the Kubernetes manifests and the OpenChoreo Workload
+  with pinned tools in hardened containers, then validates them with kubeconform, tests the canary
+  analysis queries with `promtool` and runs `tests/manifests` on the renders. It needs a container
+  runtime and network access to the pinned schemas.
 
-CI runs exactly these recipes. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#testing-strategy).
+CI runs exactly these recipes: `Validate` runs `just check` and `just check-manifests`, and `Build` the
+integration and image tiers. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#testing-strategy).
 
 ## Documentation
 

@@ -130,9 +130,11 @@ They warn in the last two cases.
 | Unit | `just test-app` | in-process behaviour through `TestClient`, with respx stubs and in-memory telemetry exporters; repository contract tests; branch coverage gate of 85% |
 | Integration | `just test-integration-app` | black-box HTTP and log tests against `python -m app` with a containerised stub OIDC provider and a stub OTLP receiver: health, authentication, wide events, trace propagation, OTLP export, OpenAPI serving, listening address and graceful shutdown |
 | Image | `just build-image test-image` | the integration tier against a hardened container of the image (read-only, no capabilities), plus image-only tests: user 65534, labels, no build tools or `.env`, health check, and exit 0 on `docker stop` as PID 1 and under `--init` |
+| Manifests | `just check-manifests` | the kustomize renders of the base and its components and the OpenChoreo Workload, with pinned tools in hardened containers: kubeconform (strict, pinned schemas), `promtool test rules` on the canary analysis queries and `tests/manifests` on the renders; needs a container runtime and network access |
 
-CI runs all three: `Validate` runs `just check`, and `Build` runs the integration tier, then builds
-the image and runs the image tier against it.
+CI runs all four: `Validate` runs `just check`, records the unit coverage for the `Coverage` job (which
+publishes it as the commit status `coverage`) and runs `just check-manifests`, and `Build` runs the
+integration tier, then builds the image and runs the image tier against it.
 
 Tests are named `test_should_<behaviour>`, use given/when/then comments where the steps are not
 obvious, and give every assert a message.
