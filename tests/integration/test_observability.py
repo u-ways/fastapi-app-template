@@ -14,6 +14,7 @@ from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import ExportM
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from opentelemetry.proto.resource.v1.resource_pb2 import Resource
 
+from app import DISTRIBUTION
 from tests.support.stack import Service, Stack
 
 
@@ -36,7 +37,7 @@ def test_should_write_a_wide_event_for_each_request(service: Service, token: str
     assert event["success"] is True, "a success"
     assert event["user.id"] == "local-dev", "the token's sub"
     assert event["level"] == "INFO", "INFO for 2xx"
-    assert event["service.name"] == "fastapi-app-template", "the service name"
+    assert event["service.name"] == DISTRIBUTION, "the service name"
 
 
 def test_should_map_the_callers_trace_to_the_wide_event(service: Service, token: str) -> None:
@@ -64,19 +65,19 @@ def test_should_export_spans_logs_and_metrics_over_otlp(service: Service, stack:
             traces = ExportTraceServiceRequest.FromString(base64.b64decode(body))
             for resource_spans in traces.resource_spans:
                 names = {s.name for scope in resource_spans.scope_spans for s in scope.spans}
-                if "fastapi-app-template" in service_names(resource_spans.resource) and names:
+                if DISTRIBUTION in service_names(resource_spans.resource) and names:
                     found["traces"] = True
         for body in records["/v1/logs"]:
             logs = ExportLogsServiceRequest.FromString(base64.b64decode(body))
             for resource_logs in logs.resource_logs:
                 count = sum(len(scope.log_records) for scope in resource_logs.scope_logs)
-                if "fastapi-app-template" in service_names(resource_logs.resource) and count:
+                if DISTRIBUTION in service_names(resource_logs.resource) and count:
                     found["logs"] = True
         for body in records["/v1/metrics"]:
             metrics = ExportMetricsServiceRequest.FromString(base64.b64decode(body))
             for resource_metrics in metrics.resource_metrics:
                 names = {m.name for scope in resource_metrics.scope_metrics for m in scope.metrics}
-                if "fastapi-app-template" in service_names(resource_metrics.resource) and (
+                if DISTRIBUTION in service_names(resource_metrics.resource) and (
                     "http.server.request.duration" in names
                 ):
                     found["metrics"] = True

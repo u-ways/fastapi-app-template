@@ -9,8 +9,10 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from jwt.algorithms import ECAlgorithm, RSAAlgorithm
 
+from app import DISTRIBUTION
+
 ISSUER = "https://issuer.test/default"
-AUDIENCE = "fastapi-app-template"
+AUDIENCE = DISTRIBUTION
 JWKS_URL = "https://issuer.test/default/jwks"
 DISCOVERY_URL = "https://issuer.test/default/.well-known/openid-configuration"
 

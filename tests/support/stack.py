@@ -27,10 +27,11 @@ import yaml
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.network import Network
 
+from app import DISTRIBUTION
 from tests.support.repository import ROOT
 from tests.support.stub_server import StubServer, serve
 
-AUDIENCE = "fastapi-app-template"
+AUDIENCE = DISTRIBUTION
 STUB_SCRIPT = ROOT / "tests" / "support" / "stub_server.py"
 #: Inherited variables with these prefixes are dropped, so a developer's settings never leak into a test.
 SETTINGS_PREFIXES = (
