@@ -91,6 +91,7 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `publish-release tag` | delivery | creates the GitHub release |
 | `apply-rulesets` | repository | creates or updates the `Managed:` rulesets from `.github/rulesets/` |
 | `configure-repository` | repository | applies the repository settings, then the rulesets |
+| `render-workload *args` | platform | prints the OpenChoreo Workload that `workload.yaml` converts to, with the pinned `occ` and offline (`image=`, default the `HEAD` image) |
 
 <!-- >>> template-only -->
 Template-only recipes, removed by the bootstrap:

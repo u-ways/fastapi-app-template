@@ -343,6 +343,12 @@ apply-rulesets:
 configure-repository:
     scripts/configure-repository.sh
 
+# Print the OpenChoreo Workload that workload.yaml converts to (pinned occ, offline): just render-workload [image=<ref>].
+[group('platform')]
+[positional-arguments]
+render-workload *args:
+    @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render workload "$@"
+
 # >>> template-only
 # Bootstrap this template in place: just bootstrap-template name=<repo> owner=<owner> description=<text> code-owner=<login>.
 [group('template')]
