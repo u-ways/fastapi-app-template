@@ -1,0 +1,6 @@
+# zizmor configuration.
+rules:
+  # The '$/' self-repository syntax is not understood by actionlint 1.7.12 yet; local actions are
+  # referenced as './.github/actions/...' after a checkout of the same commit instead.
+  self-repository:
+    disable: true

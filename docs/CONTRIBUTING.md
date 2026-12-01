@@ -76,9 +76,19 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `test-image` | image | runs the integration tier and the image tests against a container of `IMAGE_ID` |
 | `save-image` | image | saves the image to `build/images/image.tar` |
 | `load-image` | image | loads `build/images/image.tar` and checks its image ID |
+| `show-image-id` | image | prints `image-id=<id>` for `IMAGE_ID` |
 | `deploy-app` | deployment | starts the local stack and waits until the app is healthy |
 | `undeploy-app` | deployment | stops and removes the local stack |
 | `mint-token` | deployment | prints a token from the local stub OIDC provider |
+| `show-coverage format="output"` | delivery | prints the unit coverage total for CI outputs or, with `format=markdown`, the job summary |
+| `show-build-info` | delivery | prints the image reference, the version and whether the bootstrap is pending |
+| `show-pages-source` | delivery | prints whether Pages is built by GitHub Actions |
+| `publish-image` | delivery | pushes `:<sha>` and the moving `:<.project-version>` (CI only) |
+| `verify-release tag` | delivery | checks a release tag against `.project-version`, `main` and the published image |
+| `promote-image tag` | delivery | points `:X.Y.Z` at the released commit's image |
+| `publish-release tag` | delivery | creates the GitHub release |
+| `apply-rulesets` | repository | creates or updates the `Managed:` rulesets from `.github/rulesets/` |
+| `configure-repository` | repository | applies the repository settings, then the rulesets |
 
 ## Git hooks
 

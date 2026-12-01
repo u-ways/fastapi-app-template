@@ -1,0 +1,219 @@
+name: "CI"
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      coverage: ${{ steps.coverage.outputs.coverage }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the toolchain
+        uses: ./.github/actions/setup-env
+      - name: Run the checks
+        run: just check
+      - name: Upload the test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: build/reports
+          if-no-files-found: ignore
+      - name: Read the coverage
+        id: coverage
+        if: ${{ !cancelled() }}
+        run: just show-coverage >> "$GITHUB_OUTPUT"
+      - name: Summarise the coverage
+        if: ${{ !cancelled() }}
+        run: just show-coverage markdown >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      bootstrap-pending: ${{ steps.info.outputs.bootstrap-pending }}
+      image-name: ${{ steps.info.outputs.image-name }}
+      image-ref: ${{ steps.info.outputs.image-ref }}
+      image-id: ${{ steps.image.outputs.image-id }}
+      version: ${{ steps.info.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the toolchain
+        uses: ./.github/actions/setup-env
+      - name: Read the build information
+        id: info
+        run: just show-build-info >> "$GITHUB_OUTPUT"
+      - name: Build and test the image
+        env:
+          IMAGE_ID: ${{ steps.info.outputs.image-ref }}
+          VERSION: ${{ steps.info.outputs.version }}
+        run: just build-image test-image save-image
+      - name: Read the image ID
+        id: image
+        env:
+          IMAGE_ID: ${{ steps.info.outputs.image-ref }}
+        run: just show-image-id >> "$GITHUB_OUTPUT"
+      - name: Upload the image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: build/images/image.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  security:
+    name: Security
+    needs: [build]
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+      security-events: write
+    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@92c29d8a4eaa907d66f20a4f49b594196755637f # main: re-pin to the first release before merging
+    with:
+      image: ${{ needs.build.outputs.image-ref }}
+      image-artifact: image
+      runs-on: ubuntu-26.04
+      timeout-minutes: 20
+
+  publish:
+    name: Publish
+    needs: [validate, build, security]
+    if: >-
+      github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && !github.event.repository.fork
+      && needs.build.outputs.bootstrap-pending != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the toolchain
+        uses: ./.github/actions/setup-env
+        with:
+          install-python: "false"
+      - name: Download the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: build/images
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Load the scanned image
+        env:
+          IMAGE_ID: ${{ needs.build.outputs.image-ref }}
+          EXPECTED_IMAGE_ID: ${{ needs.build.outputs.image-id }}
+          SCANNED_IMAGE_ID: ${{ needs.security.outputs.image-id }}
+        run: just load-image
+      - name: Publish the image
+        id: publish
+        env:
+          IMAGE_ID: ${{ needs.build.outputs.image-ref }}
+          VERSION: ${{ needs.build.outputs.version }}
+          VISIBILITY: ${{ github.event.repository.visibility }}
+          GH_TOKEN: ${{ github.token }}
+        run: just publish-image >> "$GITHUB_OUTPUT"
+      - name: Attest the build provenance
+        if: ${{ github.event.repository.visibility == 'public' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ needs.build.outputs.image-name }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+
+  docs:
+    name: Docs
+    needs: [validate, build]
+    if: >-
+      github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && !github.event.repository.fork
+      && needs.build.outputs.bootstrap-pending != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the toolchain
+        uses: ./.github/actions/setup-env
+      - name: Read the Pages source
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: just show-pages-source >> "$GITHUB_OUTPUT"
+      - name: Build the API reference
+        if: ${{ steps.pages.outputs.source == 'workflow' }}
+        run: just build-docs
+      - name: Configure Pages
+        if: ${{ steps.pages.outputs.source == 'workflow' }}
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Upload the site
+        if: ${{ steps.pages.outputs.source == 'workflow' }}
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: build/site
+      - name: Deploy the site
+        id: deployment
+        if: ${{ steps.pages.outputs.source == 'workflow' }}
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

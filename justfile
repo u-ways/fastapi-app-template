@@ -233,3 +233,94 @@ mint-token:
         exit 1
     fi
     printf '%s\n' "$token"
+
+# Print `image-id=<id>` for IMAGE_ID (for $GITHUB_OUTPUT).
+[group('image')]
+show-image-id:
+    @echo "image-id=$({{runtime}} image inspect --format '{{{{.Id}}' {{quote(image_id)}})"
+
+# Print the unit coverage total: `coverage=<pct>`, or a Markdown line with format=markdown; nothing without a report.
+[group('delivery')]
+show-coverage format="output":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    report=build/reports/coverage.json
+    [ -f "$report" ] || exit 0
+    total=$(sed -n 's/.*"totals": *{[^}]*"percent_covered": *\([0-9.]*\).*/\1/p' "$report" | head -n 1)
+    [ -n "$total" ] || exit 0
+    rounded=$(awk -v value="$total" 'BEGIN { printf "%.1f", int(value * 10) / 10 }')
+    if [ {{quote(format)}} = markdown ]; then
+        echo "### Coverage: ${rounded}% of src/app (branch coverage, unit tier; gate 85%)"
+    else
+        echo "coverage=${rounded}"
+    fi
+
+# Print the CI build information: bootstrap-pending, image-name, image-ref and version (for $GITHUB_OUTPUT).
+[group('delivery')]
+show-build-info:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repository="${GITHUB_REPOSITORY:-}"
+    if [ -z "$repository" ]; then
+        repository=$(sed -n 's|^Repository = "https://github.com/\(.*\)"$|\1|p' pyproject.toml)
+    fi
+    pending=false
+    manifest=.github/template/bootstrap.json
+    if [ -f "$manifest" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+        template=$(sed -n 's/.*"template_repository": *"\([^"]*\)".*/\1/p' "$manifest")
+        [ "$GITHUB_REPOSITORY" = "$template" ] || pending=true
+    fi
+    name="ghcr.io/$(printf '%s' "$repository" | tr '[:upper:]' '[:lower:]')"
+    echo "bootstrap-pending=$pending"
+    echo "image-name=$name"
+    echo "image-ref=$name:${GITHUB_SHA:-$(git rev-parse HEAD)}"
+    echo "version=$(cat .project-version)"
+
+# Print the Pages source as `source=workflow|legacy|none`, with a notice when Pages is not built by Actions.
+[group('delivery')]
+show-pages-source:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repository="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
+    if output=$(gh api "repos/$repository/pages" --jq .build_type 2>&1); then
+        source="$output"
+    elif printf '%s' "$output" | grep -q 'HTTP 404'; then
+        source=none
+    else
+        echo "error: reading the Pages settings failed: $output" >&2
+        exit 1
+    fi
+    if [ "$source" != workflow ]; then
+        echo "::notice title=Docs::Pages is not built by GitHub Actions (source: $source), so nothing was deployed. Enable it with: just configure-repository" >&2
+    fi
+    echo "source=$source"
+
+# Push the loaded image as :<sha>, and as :<.project-version> unless that release exists (CI only).
+[group('delivery')]
+publish-image:
+    scripts/publish-image.sh
+
+# Check a release tag against .project-version, main and the published :<sha> image.
+[group('delivery')]
+verify-release tag:
+    scripts/release.sh verify {{quote(tag)}}
+
+# Point the :X.Y.Z image tag at the released commit's :<sha> image.
+[group('delivery')]
+promote-image tag:
+    scripts/release.sh promote {{quote(tag)}}
+
+# Create the GitHub release with a Deployment section and generated notes.
+[group('delivery')]
+publish-release tag:
+    scripts/release.sh publish {{quote(tag)}}
+
+# Create or update the rulesets in .github/rulesets/ by name (repository admin, gh login).
+[group('repository')]
+apply-rulesets:
+    scripts/apply-rulesets.sh
+
+# Apply the repository settings, then the rulesets (repository admin, gh login).
+[group('repository')]
+configure-repository:
+    scripts/configure-repository.sh
