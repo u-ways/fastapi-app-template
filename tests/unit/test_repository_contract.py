@@ -306,3 +306,97 @@ def test_should_alert_only_on_documented_metrics() -> None:
 def test_should_report_an_undocumented_metric_in_the_alert_rule() -> None:
     document = read_text("docs/OBSERVABILITY.md").replace("rate(http_requests_total[5m])", "rate(requests_count[5m])")
     assert "the alert rule uses undocumented metric requests_count" in alert_rule_problems(document)
+
+
+_FROM = re.compile(r"^FROM\s+(?P<image>\S+?)(?:\s+AS\s+\S+)?$", re.MULTILINE | re.IGNORECASE)
+_PINNED_IMAGE = re.compile(r"^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$")
+
+
+def dockerfile_problems(dockerfile: str, python_version: str) -> list[str]:
+    """Every FROM is pinned by tag and digest, and the image's Python minor equals .python-version."""
+    problems = [
+        f"Dockerfile: FROM {m.group('image')} is not pinned by tag and sha256 digest"
+        for m in _FROM.finditer(dockerfile)
+        if not _PINNED_IMAGE.match(m.group("image"))
+    ]
+    match = re.search(r"^ARG PYTHON_VERSION=(\S+)$", dockerfile, re.MULTILINE)
+    if match is None or match.group(1) != python_version:
+        found = match.group(1) if match else "nothing"
+        problems.append(f"Dockerfile installs Python {found} but .python-version says {python_version}")
+    return problems
+
+
+def test_should_pin_every_base_image_and_match_the_python_version() -> None:
+    problems = dockerfile_problems(read_text("Dockerfile"), read_text(".python-version").strip())
+    assert problems == [], "every FROM is pinned and the Python minor matches"
+
+
+def test_should_reject_an_unpinned_from_line() -> None:
+    dockerfile = read_text("Dockerfile").replace("FROM debian:trixie-slim@sha256:", "FROM debian:trixie-slim#", 1)
+    dockerfile += "\nFROM python:3.15-slim AS extra\n"
+    problems = dockerfile_problems(dockerfile, read_text(".python-version").strip())
+    assert "Dockerfile: FROM python:3.15-slim is not pinned by tag and sha256 digest" in problems
+
+
+def test_should_name_both_files_on_a_python_mismatch() -> None:
+    problems = dockerfile_problems(read_text("Dockerfile"), "3.14")
+    assert any("Dockerfile" in p and ".python-version" in p for p in problems), "both files are named"
+
+
+def test_should_read_the_uv_pin_from_the_dockerfile() -> None:
+    match = re.search(r"^FROM ghcr\.io/astral-sh/uv:(\d+\.\d+\.\d+)@sha256:", read_text("Dockerfile"), re.MULTILINE)
+    assert match is not None, "the Dockerfile pins uv; setup and setup-env read the version from it"
+
+
+def test_should_keep_the_build_context_an_allow_list() -> None:
+    lines = [line for line in read_text(".dockerignore").splitlines() if line and not line.startswith("#")]
+    assert lines[0] == "*", ".dockerignore starts by excluding everything"
+    allowed = {line[1:].rstrip("/") for line in lines if line.startswith("!")}
+    assert allowed == {"pyproject.toml", "uv.lock", "src"}, "only the metadata, lockfile and source are sent"
+
+
+STANDARD_RECIPES = (
+    "setup",
+    "check",
+    "install-git-hooks",
+    "build-app",
+    "run-app",
+    "test-app",
+    "test-integration-app",
+    "format-code",
+    "check-format",
+    "check-lint",
+    "check-types",
+    "export-openapi",
+    "check-openapi",
+    "build-image",
+    "run-image-container",
+    "test-image",
+    "deploy-app",
+    "undeploy-app",
+    "mint-token",
+)
+
+
+def missing_recipes(justfile: str) -> list[str]:
+    names = {r.name for r in parse_justfile(justfile)}
+    return [f"standard recipe '{name}' is missing" for name in STANDARD_RECIPES if name not in names]
+
+
+def test_should_provide_the_standard_recipe_set() -> None:
+    assert missing_recipes(read_text("justfile")) == [], "every standard recipe exists"
+
+
+def test_should_name_a_removed_standard_recipe() -> None:
+    justfile = read_text("justfile").replace("\nrun-app:", "\nrun-something-else:")
+    assert "standard recipe 'run-app' is missing" in missing_recipes(justfile)
+
+
+def test_should_publish_compose_ports_on_loopback_only() -> None:
+    compose = yaml.safe_load(read_text("compose.yaml"))
+    for name, service in compose["services"].items():
+        for port in service.get("ports", []):
+            assert str(port).startswith("127.0.0.1:"), f"compose service {name} publishes {port} beyond loopback"
+        image = str(service["image"])
+        if not image.startswith("${IMAGE_ID"):
+            assert _PINNED_IMAGE.match(image), f"compose service {name} must pin its image by digest"

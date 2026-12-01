@@ -6,11 +6,11 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 app_name := "fastapi-app-template"
 version := env("VERSION", "DEV-SNAPSHOT")
-image_id := lowercase(env("IMAGE_ID", app_name + ":" + version))
+# Registry paths must be lower case; the default tag keeps the version as written (DEV-SNAPSHOT).
+image_id := if env("IMAGE_ID", "") == "" { lowercase(app_name) + ":" + version } else { lowercase(env("IMAGE_ID")) }
 uvr := "uv run --locked"
-
-# The uv floor until the Dockerfile pins uv; `setup` refuses anything older.
-uv_floor := "0.13.10"
+# docker, or podman when docker is missing; CONTAINER_RUNTIME overrides both.
+runtime := env("CONTAINER_RUNTIME", `command -v docker >/dev/null 2>&1 && echo docker || echo podman`)
 
 # List the recipes.
 default:
@@ -23,7 +23,7 @@ setup:
     set -euo pipefail
     command -v git >/dev/null 2>&1 || { echo "error: git is required: https://git-scm.com/downloads" >&2; exit 1; }
     command -v uv >/dev/null 2>&1 || { echo "error: uv is required: https://docs.astral.sh/uv/getting-started/installation/" >&2; exit 1; }
-    want="{{uv_floor}}"
+    want=$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9][0-9.]*\)@.*|\1|p' Dockerfile)
     have=$(uv --version | awk '{print $2}')
     IFS=. read -r want_major want_minor _ <<< "$want"
     IFS=. read -r have_major have_minor _ <<< "$have"
@@ -100,9 +100,13 @@ build-app:
     rm -rf build/dist
     uv build --wheel --out-dir build/dist
 
-# Run the service from source with reload on 127.0.0.1:${APP_PORT:-8080} (reads .env).
+# Start the stub OIDC provider and dashboard, then run the service from source with reload on 127.0.0.1:${APP_PORT:-8080}.
 [group('application')]
 run-app:
+    {{runtime}} compose up --detach --wait oidc dashboard
+    OIDC_ISSUER="${OIDC_ISSUER:-http://127.0.0.1:${OIDC_PORT:-8085}/default}" \
+    OIDC_AUDIENCE="${OIDC_AUDIENCE:-{{app_name}}}" \
+    OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-http://127.0.0.1:${OTLP_HTTP_PORT:-4318}}" \
     {{uvr}} uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port "${APP_PORT:-8080}"
 
 # Run the unit tier with branch coverage (gate 85%) and write reports to build/reports/.
@@ -131,3 +135,101 @@ check-openapi:
 [group('application')]
 build-docs:
     {{uvr}} python scripts/openapi.py site build/site
+
+# Build the image IMAGE_ID (default <app>:DEV-SNAPSHOT) with OCI labels from the current commit.
+[group('image')]
+build-image:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    project() { uv run --no-project --quiet python -c "import sys, tomllib; d = tomllib.load(open('pyproject.toml', 'rb'))['project']; print(eval(sys.argv[1], {'d': d}))" "$1" 2>/dev/null || true; }
+    description=$(project "d['description']")
+    if [ -n "${GITHUB_REPOSITORY:-}" ]; then
+        source_url="https://github.com/${GITHUB_REPOSITORY}"
+    else
+        source_url=$(project "d.get('urls', {}).get('Repository', '')")
+    fi
+    sha=$(git rev-parse HEAD 2>/dev/null || echo unknown)
+    created=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd 2>/dev/null || echo unknown)
+    {{runtime}} build \
+        --tag {{quote(image_id)}} \
+        --build-arg APP_NAME={{quote(app_name)}} \
+        --build-arg APP_DESCRIPTION="${description:-unknown}" \
+        --build-arg SOURCE_URL="${source_url:-unknown}" \
+        --build-arg BUILD_VERSION={{quote(version)}} \
+        --build-arg BUILD_SHA="$sha" \
+        --build-arg BUILD_DATE="${created:-unknown}" \
+        .
+    echo "built {{image_id}} ($sha)"
+
+# Run the image in the foreground on 127.0.0.1:${APP_PORT:-8080}, hardened, removed on exit (reads .env).
+[group('image')]
+run-image-container:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    env_file=()
+    if [ -f .env ]; then env_file=(--env-file .env); fi
+    {{runtime}} run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --publish "127.0.0.1:${APP_PORT:-8080}:8080" "${env_file[@]+"${env_file[@]}"}" \
+        --env AUTH_ENABLED --env OIDC_ISSUER --env OIDC_AUDIENCE --env OIDC_JWKS_URL --env LOG_LEVEL \
+        {{quote(image_id)}}
+
+# Run the integration tier against a container of IMAGE_ID, plus the image-only tests.
+[group('image')]
+test-image:
+    mkdir -p build/reports
+    IMAGE_ID={{quote(image_id)}} {{uvr}} pytest tests/integration --target=image --junitxml=build/reports/junit-image.xml
+
+# Save IMAGE_ID to build/images/image.tar.
+[group('image')]
+save-image:
+    mkdir -p build/images
+    {{runtime}} save --output build/images/image.tar {{quote(image_id)}}
+
+# Load build/images/image.tar and fail unless its image ID is EXPECTED_IMAGE_ID (and SCANNED_IMAGE_ID when set).
+[group('image')]
+load-image:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    expected="${EXPECTED_IMAGE_ID:-$({{runtime}} image inspect --format '{{{{.Id}}' {{quote(image_id)}} 2>/dev/null || true)}"
+    if [ -z "$expected" ]; then
+        echo "error: set EXPECTED_IMAGE_ID to the image ID the tar must hold" >&2
+        exit 1
+    fi
+    {{runtime}} load --input build/images/image.tar
+    loaded=$({{runtime}} image inspect --format '{{{{.Id}}' {{quote(image_id)}})
+    for want in "$expected" "${SCANNED_IMAGE_ID:-}"; do
+        if [ -n "$want" ] && [ "$want" != "$loaded" ]; then
+            echo "error: loaded image $loaded is not the expected $want" >&2
+            exit 1
+        fi
+    done
+    echo "loaded {{image_id}} ($loaded)"
+
+# Start the local stack (app image, stub OIDC provider, dashboard), wait until the app is healthy and print the URLs.
+[group('deployment')]
+deploy-app:
+    IMAGE_ID={{quote(image_id)}} {{runtime}} compose up --detach --force-recreate --remove-orphans --wait
+    @echo "app:       http://127.0.0.1:${APP_PORT:-8080}/health"
+    @echo "docs:      http://127.0.0.1:${APP_PORT:-8080}/docs"
+    @echo "dashboard: http://127.0.0.1:${DASHBOARD_PORT:-18888}"
+    @echo "tokens:    http://127.0.0.1:${OIDC_PORT:-8085}/default/token (or: just mint-token)"
+
+# Stop and remove the local stack.
+[group('deployment')]
+undeploy-app:
+    {{runtime}} compose down --remove-orphans
+
+# Print an access token from the local stub OIDC provider that the local app accepts.
+[group('deployment')]
+mint-token:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    response=$(curl --fail --silent --show-error --request POST "http://127.0.0.1:${OIDC_PORT:-8085}/default/token" \
+        --data grant_type=client_credentials --data client_id=local-dev --data client_secret=local-dev \
+        --data scope={{quote(app_name)}})
+    token=$(printf '%s' "$response" | tr -d '\r\n' | sed -nE 's/.*"access_token" *: *"([^"]+)".*/\1/p')
+    if [ -z "$token" ]; then
+        echo "error: no access_token in the response; is the stack running? (just deploy-app)" >&2
+        exit 1
+    fi
+    printf '%s\n' "$token"

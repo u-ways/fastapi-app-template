@@ -1,0 +1,7 @@
+# The build context is an allow-list: only the project metadata, the lockfile and the source.
+*
+!pyproject.toml
+!uv.lock
+!src/
+**/__pycache__
+**/*.py[cod]

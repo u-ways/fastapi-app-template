@@ -65,12 +65,20 @@ the table and the justfile disagree. Parameters reach the shell only as `{{quote
 | `check-commit-message msg` | development | checks a Conventional Commit first line |
 | `check` | development | runs every local gate: format, lint, types, OpenAPI drift and the unit tier |
 | `build-app` | application | builds the wheel into `build/dist/` |
-| `run-app` | application | runs the service from source with reload on `127.0.0.1:8080` |
+| `run-app` | application | starts the stub OIDC provider and dashboard, then runs the service from source with reload on `127.0.0.1:8080` |
 | `test-app` | application | runs the unit tier with coverage and writes `build/reports/` |
 | `test-integration-app` | application | runs the integration tier against the service as a host process |
 | `export-openapi` | application | writes `docs/api/openapi.json` from the code |
 | `check-openapi` | application | fails with a diff when `docs/api/openapi.json` is out of date |
 | `build-docs` | application | builds the static API reference into `build/site/` |
+| `build-image` | image | builds `IMAGE_ID` (default `<app>:DEV-SNAPSHOT`) with OCI labels from the commit |
+| `run-image-container` | image | runs the image hardened in the foreground on `127.0.0.1:8080` |
+| `test-image` | image | runs the integration tier and the image tests against a container of `IMAGE_ID` |
+| `save-image` | image | saves the image to `build/images/image.tar` |
+| `load-image` | image | loads `build/images/image.tar` and checks its image ID |
+| `deploy-app` | deployment | starts the local stack and waits until the app is healthy |
+| `undeploy-app` | deployment | stops and removes the local stack |
+| `mint-token` | deployment | prints a token from the local stub OIDC provider |
 
 ## Git hooks
 
