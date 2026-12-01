@@ -1,7 +1,9 @@
 """The platform recipes' tool images and schema locations are pinned exactly, in one block of the justfile."""
 
+import json
 import re
 
+from tests.support.platform import DESCRIPTOR_SCHEMA
 from tests.support.repository import read_text
 
 _ASSIGNMENT = re.compile(r'^(?P<name>[a-z][a-z0-9_]*) := "(?P<value>[^"]*)"$', re.MULTILINE)
@@ -59,3 +61,31 @@ def test_should_pass_every_pin_to_the_platform_scripts() -> None:
         assert name in tools, f"{name} is pinned"
         assert f"quote({name})" in environment.group(1), f"platform_tools passes {name}"
     assert "quote(runtime)" in environment.group(1), "platform_tools passes the container runtime"
+
+
+def occ_schema_problems(justfile: str, schema: dict[str, str]) -> list[str]:
+    """The descriptor schema must be transcribed from the occ release the justfile pins."""
+    match = re.search(r'^occ_image := "[^"@]+:(v[0-9][^"@]*)@', justfile, re.MULTILINE)
+    if match is None:
+        return ["justfile: occ_image has no tag to compare with the descriptor schema"]
+    tag = match.group(1)
+    if f"occ {tag})" in schema.get("title", "") and f"at tag {tag} " in schema.get("description", ""):
+        return []
+    return [
+        f"{DESCRIPTOR_SCHEMA.name} is transcribed from another occ release than occ_image {tag}; "
+        "re-transcribe it from that tag (docs/PLATFORM.md, Upgrading tool pins)"
+    ]
+
+
+def test_should_move_the_descriptor_schema_with_the_occ_pin() -> None:
+    schema = json.loads(DESCRIPTOR_SCHEMA.read_text())
+    assert occ_schema_problems(read_text("justfile"), schema) == [], "the schema matches the pinned occ"
+
+
+def test_should_reject_an_occ_bump_without_a_new_schema() -> None:
+    # given occ_image moved to a newer release while the schema still names the old one
+    justfile = re.sub(r'(occ_image := "[^"@]+:)v[0-9][^"@]*@', r"\1v9.9.9@", read_text("justfile"))
+    # then the pin test names the schema to re-transcribe
+    problems = occ_schema_problems(justfile, json.loads(DESCRIPTOR_SCHEMA.read_text()))
+    assert len(problems) == 1, problems
+    assert "occ_image v9.9.9" in problems[0], "the message names the new pin"

@@ -17,6 +17,8 @@ SECTIONS = (
     "Upgrading tool pins",
 )
 _RECIPE_MENTION = re.compile(r"`just ([a-z][a-z0-9-]*)")
+_RECIPE_COMMAND = re.compile(r"^\s*just ([a-z][a-z0-9-]*)", re.MULTILINE)
+_CODE_BLOCK = re.compile(r"^```[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 def section(document: str, title: str) -> str:
@@ -25,10 +27,18 @@ def section(document: str, title: str) -> str:
     return match.group(1) if match else ""
 
 
+def named_recipes(document: str) -> set[str]:
+    """The recipes a document names: inline as `just <recipe>`, and as commands in fenced code blocks."""
+    named = set(_RECIPE_MENTION.findall(document))
+    for block in _CODE_BLOCK.findall(document):
+        named |= set(_RECIPE_COMMAND.findall(block))
+    return named
+
+
 def recipe_problems(document: str, justfile: str) -> list[str]:
     """Return one message per `just <recipe>` the document names but the justfile lacks."""
     actual = {recipe.name for recipe in parse_justfile(justfile)}
-    named = sorted(set(_RECIPE_MENTION.findall(document)))
+    named = sorted(named_recipes(document))
     return [f"{GUIDE} names `just {name}`, which the justfile lacks" for name in named if name not in actual]
 
 
@@ -50,6 +60,21 @@ def test_should_name_a_missing_recipe() -> None:
     document = read_text(GUIDE) + "\nRun `just render-everything` first.\n"
     problems = recipe_problems(document, read_text("justfile"))
     assert problems == [f"{GUIDE} names `just render-everything`, which the justfile lacks"], problems
+
+
+def test_should_name_a_missing_recipe_in_a_code_block() -> None:
+    # given a recipe renamed only inside a fenced code block, where no backtick precedes `just`
+    document = read_text(GUIDE)
+    renamed = re.sub(r"^just check-manifests ", "just validate-manifests ", document, count=1, flags=re.MULTILINE)
+    assert renamed != document, f"{GUIDE} runs `just check-manifests` in a code block"
+    # then the renamed command is reported
+    problems = recipe_problems(renamed, read_text("justfile"))
+    assert problems == [f"{GUIDE} names `just validate-manifests`, which the justfile lacks"], problems
+
+
+def test_should_read_commands_only_inside_code_blocks() -> None:
+    document = "Prose may start a line with\njust about anything.\n\n```sh\n  just render-everything sha=x\n```\n"
+    assert named_recipes(document) == {"render-everything"}, "only the command in the code block"
 
 
 def test_should_link_the_guide_from_the_readme() -> None:
@@ -148,9 +173,6 @@ def test_should_fail_when_a_drill_statement_is_removed(what: str) -> None:
     assert removed >= 1, f"the guide states {what}"
     problems = drill_problems(document)
     assert problems == [f"the Canary drills section must state {what}"], problems
-
-
-_CODE_BLOCK = re.compile(r"^```[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 def query_copy_problems(documents: dict[str, str]) -> list[str]:
