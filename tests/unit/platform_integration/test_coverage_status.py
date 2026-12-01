@@ -21,7 +21,7 @@ SHA = "8b514a1cb3540a0f4c4cbf2bd2e0dbf1c3b0a7e1"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 PYPROJECT = "[tool.coverage.report]\nfail_under = 85\nprecision = 2\n"
 CATALOG = "metadata:\n  name: orders-api\n  annotations:\n    github.com/project-slug: example-org/orders-api\n"
-TOKEN = "ghs_not-a-real-token-for-tests"
+TOKEN = "test-token-for-the-stub-api"
 
 
 def repository(tmp_path: Path, total: float | None = 87.4219) -> Path:
