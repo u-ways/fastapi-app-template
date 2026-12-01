@@ -118,3 +118,68 @@ def test_should_cover_the_plain_cluster_prerequisites() -> None:
 def test_should_fail_when_a_prerequisite_is_removed(term: str) -> None:
     document = read_text(GUIDE).replace(term, "removed")
     assert f"the Plain Kubernetes section of {GUIDE} must cover {term}" in prerequisite_problems(document)
+
+
+DRILL_STATEMENTS = {
+    "the bearer token requirement": "with a valid bearer token",
+    "the token flow": "client credentials token from the platform's identity provider",
+    "the anonymous-traffic warning": "Anonymous drill traffic receives 401 responses, is never faulted and scores 1",
+    "the metrics switch": "`METRICS_ENABLED` must stay `true` wherever canary analysis runs",
+    "the link to the AnalysisTemplate": "(../deploy/kubernetes/components/canary/analysistemplate.yaml)",
+}
+
+
+def drill_problems(document: str) -> list[str]:
+    body = " ".join(section(document, "Canary drills").split())
+    return [
+        f"the Canary drills section must state {what}" for what, text in DRILL_STATEMENTS.items() if text not in body
+    ]
+
+
+def test_should_state_how_to_drive_a_drill() -> None:
+    assert drill_problems(read_text(GUIDE)) == [], "token, anonymous traffic, metrics switch and the link"
+
+
+@pytest.mark.parametrize("what", DRILL_STATEMENTS)
+def test_should_fail_when_a_drill_statement_is_removed(what: str) -> None:
+    # the statement may wrap across lines in the document, so match it with any whitespace between words
+    pattern = r"\s+".join(re.escape(word) for word in DRILL_STATEMENTS[what].split())
+    document, removed = re.subn(pattern, "removed", read_text(GUIDE))
+    assert removed >= 1, f"the guide states {what}"
+    problems = drill_problems(document)
+    assert problems == [f"the Canary drills section must state {what}"], problems
+
+
+_CODE_BLOCK = re.compile(r"^```[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
+
+
+def query_copy_problems(documents: dict[str, str]) -> list[str]:
+    """A code block that filters on the canary hash label is a copy of the canary query."""
+    return [
+        f"{name} repeats the canary analysis query in a code block; link "
+        "deploy/kubernetes/components/canary/analysistemplate.yaml instead"
+        for name, text in documents.items()
+        if any("rollouts_pod_template_hash" in block for block in _CODE_BLOCK.findall(text))
+    ]
+
+
+def docs_markdown() -> dict[str, str]:
+    return {p.relative_to(ROOT).as_posix(): p.read_text() for p in sorted((ROOT / "docs").rglob("*.md"))}
+
+
+def test_should_keep_the_canary_queries_out_of_the_docs() -> None:
+    assert query_copy_problems(docs_markdown()) == [], "the AnalysisTemplate is the only copy"
+
+
+def test_should_name_a_document_that_copies_the_query() -> None:
+    template = (ROOT / "deploy" / "kubernetes" / "components" / "canary" / "analysistemplate.yaml").read_text()
+    query = template.split("query: |", 2)[2].split("\n", 1)[1]
+    document = read_text(GUIDE) + f"\n```promql\n{query}```\n"
+    problems = query_copy_problems({GUIDE: document})
+    assert len(problems) == 1, problems
+    assert problems[0].startswith(GUIDE), problems
+
+
+def test_should_link_the_analysis_template_from_the_observability_guide() -> None:
+    note = read_text("docs/OBSERVABILITY.md").split("## Metrics", 1)[1].split("\n## ", 1)[0]
+    assert "(../deploy/kubernetes/components/canary/analysistemplate.yaml)" in note, "the note links the template"

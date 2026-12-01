@@ -18,8 +18,25 @@ Kubernetes cluster without it.
 
 | Item | Value |
 |---|---|
-| Port | 8080, container port `http` |
-| Probes | liveness and start-up `GET /health/liveness`, readiness `GET /health` |
+| Port | 8080, container port `http`; the only HTTP endpoint, `http`, in `workload.yaml` |
+| Probes | liveness and start-up `GET /health/liveness`, readiness `GET /health` (timeout 3 s or more) |
+| Shutdown | graceful within `SHUTDOWN_GRACE_SECONDS` (15 s), so the pod grace period must be longer |
+| Settings in `workload.yaml` | `FAULT_EVERY="0"`, `METRICS_ENABLED="true"`, `OIDC_AUDIENCE=<app>` |
+| Settings the platform supplies | `OIDC_ISSUER` and `OIDC_JWKS_URL`, per environment |
+| Settings the platform may override | `FAULT_EVERY`, per environment or release, for drills |
+| Metrics | `GET /metrics` on `http`: `http_requests_total{method,route,status}`, `http_request_duration_seconds{method,route}`, `app_build_info{version,revision}` ([Observability](OBSERVABILITY.md#metrics)) |
+| Release identity | the full commit SHA: image tag, `commit-sha` annotation, `/health` `metadata.buildSha` |
+| Coverage | commit status `coverage` and `coverage-record.json` in the `test-reports` artefact |
+| Ownership | `catalog-info.yaml` `spec.owner` and the `*` rule of `.github/CODEOWNERS`; the portal shows the owner `osp` sets on the Component |
+
+| Recipe | Does |
+|---|---|
+| `just render-workload [image=<ref>]` | prints the OpenChoreo Workload that `workload.yaml` converts to |
+| `just render-manifests sha=<sha> [components=…] [repository=…]` | prints the Kubernetes manifests for a release |
+| `just check-manifests` | renders every combination and validates it (CI runs it in `Validate`) |
+| `just set-owner team=<team> owners="<logins>"` | sets the owning team and the default code owners |
+| `just report-coverage [sha=<sha>]` | writes the coverage record for a commit |
+| `just publish-coverage` | publishes the record as the commit status `coverage` (CI only) |
 
 ## OpenChoreo
 
@@ -231,6 +248,54 @@ it (`just publish-coverage`). Pull requests from forks and merge groups publish 
 request whose token cannot write statuses (Dependabot) only warns.
 
 ## Canary drills
+
+A drill proves that a faulty release is aborted automatically. It sets `FAULT_EVERY=N`, so every Nth
+eligible request answers 500 (see [Observability](OBSERVABILITY.md#fault-injection-for-delivery-drills)),
+sends traffic to the canary, and expects the analysis to fail.
+
+On OpenChoreo, override `FAULT_EVERY` for one release in the production release binding
+(`ReleaseBinding.spec.workloadOverrides.container.env`, for example `FAULT_EVERY=2`), which starts a
+canary; remove the override after the drill. Never change `workload.yaml`, whose checks require `"0"`.
+
+Drill traffic must call a protected route such as `GET /greetings/{name}` with a valid bearer token
+whose audience is the app name: a client credentials token from the platform's identity provider
+(on oss-platform, ThunderID's automation client). With authentication on, only such requests count
+towards `FAULT_EVERY`.
+
+> [!WARNING]
+> Anonymous drill traffic receives 401 responses, is never faulted and scores 1, so the faulty
+> release would pass the analysis and be promoted.
+
+`METRICS_ENABLED` must stay `true` wherever canary analysis runs: with metrics off, Prometheus cannot
+scrape the canary, and the analysis aborts every canary.
+
+The analysis is [`deploy/kubernetes/components/canary/analysistemplate.yaml`](../deploy/kubernetes/components/canary/analysistemplate.yaml),
+the same two metrics the platform's ClusterAnalysisTemplate `success-rate` runs from the second canary
+step (the indefinite pause at 25%), every 30 seconds after a 60-second delay, each allowed one failed
+measurement:
+
+| Metric | Measures | Fails when |
+|---|---|---|
+| `canary-scraped` | the canary pods whose scrape target is up | 0: Prometheus cannot scrape the canary (metrics off, PodMonitor not selected, wrong port) |
+| `success-rate` | 1 minus the canary's 5xx share of `http_requests_total` (1 with no traffic) | below 0.95: the release is faulty |
+
+To tell a scrape failure from a faulty release, look at which metric failed in the AnalysisRun
+(`kubectl argo rollouts get rollout <app>`, or the Argo Rollouts dashboard): fix monitoring when
+`canary-scraped` failed; the release is at fault when `success-rate` failed.
+
+With `FAULT_EVERY=2` and steady authenticated traffic (about 10 requests per second), the canary
+scores 0.5. The first measurement fails at about 60 seconds and the second at about 90 seconds, which
+aborts the Rollout about two minutes after the canary starts, and the stable pods take all traffic
+again.
+
+On plain Kubernetes with the `canary` component, change the Deployment's pod template to start a canary,
+then send authenticated traffic to the Service:
+
+```sh
+kubectl set env deployment/<app> FAULT_EVERY=2 --namespace orders   # a new pod template: the Rollout starts a canary
+kubectl argo rollouts get rollout <app> --namespace orders --watch   # the analysis fails and the Rollout aborts
+kubectl set env deployment/<app> FAULT_EVERY- --namespace orders     # back to the stable pod template
+```
 
 ## Upgrading tool pins
 
