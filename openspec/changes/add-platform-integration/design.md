@@ -57,6 +57,35 @@ requirements are relied on, not restated):
   `tests/support/tokens.py` and stub JWKS URLs with respx. The local compose stack sets
   `OIDC_AUDIENCE=<app>`.
 
+**As built (spike 1.1, checked against `main` at `cb1d752` on 2026-12-01; `just check` green there).**
+Every bullet above holds, with these precisions, which the implementation follows:
+
+- `just test-app` writes `build/reports/coverage.json`; `[tool.coverage.report]` in `pyproject.toml`
+  holds `fail_under = 85`, `show_missing` and `skip_covered`, and no `precision`. `PORT` defaults to
+  8080 in `app.settings`; the `Dockerfile` has `EXPOSE 8080` and `PORT=8080` in its runtime `ENV`.
+- The bootstrap manifest is `.github/template/bootstrap.json` (JSON). Its glob matcher
+  (`scripts/bootstrap.py` `matches`) matches `*` within one directory level only, and `<dir>/**/<name
+  glob>` at any depth, so `deploy/kubernetes/**` would match nothing below `base/`: the glob this
+  change adds is `deploy/kubernetes/**/*.yaml`.
+- Template-only tests skip with `pytest.mark.skipif(not is_template(), ...)` from
+  `tests/support/repository.py`; the unit tier's autouse fixture changes into a temporary directory,
+  so tests read repository files through `ROOT`, never the working directory.
+- `Validate` (job id `validate`) already exposes `outputs.coverage` from a `Read the coverage` step
+  (`just show-coverage`), and summarises it after the `test-reports` upload, which already runs with
+  `if: ${{ !cancelled() }}`. The new `coverage-record` output sits next to it.
+- The CI contract test (`tests/unit/test_repository_contract.py`, `_JUST_STEP`) accepts only bare
+  `key=value` words after the recipe name, so it refused `"sha=$COVERAGE_SHA"`: it now also accepts a
+  double-quoted `"key=$NAME"` word, and still refuses command substitution.
+- `./.github/actions/setup-env` reads the uv version from the `Dockerfile`, installs uv with
+  `astral-sh/setup-uv`, Python only when `install-python` is `"true"`, and `just` 1.59.0 from a
+  checksum-verified release archive (`JUST_VERSION`), the single just pin.
+- The justfile's `runtime` variable honours `CONTAINER_RUNTIME`; its groups are `development`,
+  `application`, `image`, `deployment`, `delivery`, `repository` and `template`; `platform` is new.
+- `GET /greetings/{name}` is the demo route. With `AUTH_ENABLED=false` every non-operational request
+  is eligible for `FAULT_EVERY` (`app.faults` counts all requests that reach it).
+- `scripts/` had no `__init__.py`; this change adds one, so `python -m scripts.platform_integration.<module>`
+  and mypy see one module name per file.
+
 **Platform facts** (oss-platform specs in flight on 2026-12-01, OpenChoreo v1.3.3 source and docs):
 
 - OpenChoreo deploys a prebuilt image from a `Component` plus a `Workload` (`container.image`,
