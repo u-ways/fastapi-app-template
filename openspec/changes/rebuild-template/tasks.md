@@ -61,10 +61,10 @@ design.md and the affected task before work continues.
 
 ## 8. OpenAPI and docs serving
 
-- [ ] 8.1 Implement `src/app/docs.py` (Swagger UI 5.36.0 and ReDoc 2.5.4 assets pinned, `DOCS_ENABLED`). Add tests asserting the pinned asset URLs in `/docs` and `/redoc`, and 404 for all three paths when disabled. Verify `just check`.
-- [ ] 8.2 Implement `scripts/openapi.py` (`export`, `check` and `site` subcommands, title from `app.DISTRIBUTION`) and the recipes `export-openapi`, `check-openapi` and `build-docs`. Commit `docs/api/openapi.json` and add `check-openapi` to `check`. Verify that adding a query parameter without exporting fails `just check-openapi` with the hint, and that `just build-docs` writes `build/site/index.html` and `build/site/openapi.json`.
-- [ ] 8.3 Spike S5 and spec validity: add tests asserting that exports are identical across different `BUILD_VERSION` and `AUTH_ENABLED` values, that the document passes `openapi-spec-validator`, and that the health schemas (`Status`, `Check`, `HealthResponse`) match the contract. Verify `just check`.
-- [ ] 8.4 Write `docs/OPENAPI.md` and ADR 002. Verify that the commands in the document run as written.
+- [x] 8.1 Implement `src/app/docs.py` (Swagger UI 5.36.0 and ReDoc 2.5.4 assets pinned, `DOCS_ENABLED`). Add tests asserting the pinned asset URLs in `/docs` and `/redoc`, and 404 for all three paths when disabled. Verify `just check`.
+- [x] 8.2 Implement `scripts/openapi.py` (`export`, `check` and `site` subcommands, title from `app.DISTRIBUTION`) and the recipes `export-openapi`, `check-openapi` and `build-docs`. Commit `docs/api/openapi.json` and add `check-openapi` to `check`. Verify that adding a query parameter without exporting fails `just check-openapi` with the hint, and that `just build-docs` writes `build/site/index.html` and `build/site/openapi.json`.
+- [x] 8.3 Spike S5 and spec validity: add tests asserting that exports are identical across different `BUILD_VERSION` and `AUTH_ENABLED` values, that the document passes `openapi-spec-validator`, and that the health schemas (`Status`, `Check`, `HealthResponse`) match the contract. Verify `just check`.
+- [x] 8.4 Write `docs/OPENAPI.md` and ADR 002. Verify that the commands in the document run as written.
 
 ## 9. Integration tier
 
