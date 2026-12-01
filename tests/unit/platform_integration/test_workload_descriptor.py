@@ -71,8 +71,9 @@ def test_should_reject_a_url(descriptor: dict[str, Any], value: str) -> None:
     assert any("UPSTREAM" in p and "URL rule" in p for p in problems), problems
 
 
-def test_should_reject_a_host_and_port(descriptor: dict[str, Any]) -> None:
-    problems = descriptor_problems(set_env(descriptor, "DB_ADDRESS", "db.internal:5432"))
+@pytest.mark.parametrize("value", ["db.internal:5432", " db.internal:5432\n"])
+def test_should_reject_a_host_and_port(descriptor: dict[str, Any], value: str) -> None:
+    problems = descriptor_problems(set_env(descriptor, "DB_ADDRESS", value))
     assert any("DB_ADDRESS" in p and "host rule" in p for p in problems), problems
 
 
@@ -92,6 +93,35 @@ def test_should_accept_a_secret_key_ref(descriptor: dict[str, Any]) -> None:
         {"name": "DB_PASSWORD", "valueFrom": {"secretKeyRef": {"name": "db", "key": "password"}}}
     )
     assert descriptor_problems(descriptor) == [], "a secretKeyRef is accepted"
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"name": "DB_PASSWORD", "value": "hunter2", "valueFrom": {}},
+        {"name": "DB_PASSWORD", "valueFrom": {}},
+        {"name": "DB_PASSWORD", "valueFrom": {"path": "/etc/secrets/db"}},
+        {"name": "DB_PASSWORD", "value": "hunter2", "valueFrom": {"secretKeyRef": {"name": "db", "key": "password"}}},
+    ],
+    ids=["literal-with-empty-value-from", "empty-value-from", "path", "literal-with-secret-key-ref"],
+)
+def test_should_require_a_secret_key_ref_and_no_literal(descriptor: dict[str, Any], entry: dict[str, Any]) -> None:
+    # given a secret that names a source other than a secretKeyRef, or a literal next to one
+    descriptor["configurations"]["env"].append(entry)
+    # then the secret rule still applies
+    problems = descriptor_problems(descriptor)
+    assert any("DB_PASSWORD" in p and "secretKeyRef" in p for p in problems), problems
+
+
+@pytest.mark.parametrize(
+    ("name", "value"), [("FAULT_EVERY", "2"), ("METRICS_ENABLED", "false"), ("OIDC_AUDIENCE", "something-else")]
+)
+def test_should_reject_a_variable_declared_twice(descriptor: dict[str, Any], name: str, value: str) -> None:
+    # given a second entry after the valid one: occ keeps both and Kubernetes applies the last
+    descriptor["configurations"]["env"].append({"name": name, "value": value})
+    # then the duplicate is reported, so the first entry cannot hide the second
+    problems = descriptor_problems(descriptor)
+    assert f"{DESCRIPTOR}: {name} is declared 2 times; declare each variable once" in problems, problems
 
 
 @pytest.mark.parametrize(("name", "value"), [("FAULT_EVERY", "2"), ("METRICS_ENABLED", "false")])

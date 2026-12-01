@@ -6,6 +6,7 @@ so the checks stay valid after the bootstrap renames a generated repository.
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -90,20 +91,31 @@ def endpoint_problems(descriptor: dict[str, Any]) -> list[str]:
     return problems
 
 
+def duplicate_problems(descriptor: dict[str, Any]) -> list[str]:
+    """Each variable once: occ keeps every entry and Kubernetes applies the last, which the checks never see."""
+    counts = Counter(str(entry.get("name")) for entry in env_entries(descriptor))
+    return [
+        f"{DESCRIPTOR}: {name} is declared {count} times; declare each variable once"
+        for name, count in sorted(counts.items())
+        if count > 1
+    ]
+
+
 def env_problems(descriptor: dict[str, Any]) -> list[str]:
-    """Only environment-independent literals; secrets through secretKeyRef; the fixed switches."""
-    problems = []
+    """Each variable once; only environment-independent literals; secrets through secretKeyRef; the switches."""
+    problems = duplicate_problems(descriptor)
     for entry in env_entries(descriptor):
         name, value = str(entry.get("name")), entry.get("value")
-        if name.endswith(SECRET_SUFFIXES) and "valueFrom" not in entry:
+        secret_ref = (entry.get("valueFrom") or {}).get("secretKeyRef")
+        if name.endswith(SECRET_SUFFIXES) and ("value" in entry or not secret_ref):
             problems.append(f"{DESCRIPTOR}: {name} is a secret; give it valueFrom.secretKeyRef, not a literal value")
         if not isinstance(value, str):
             continue
-        if URL_RULE.match(value):
+        if URL_RULE.match(value.strip()):
             problems.append(
                 f"{DESCRIPTOR}: {name} holds a URL ({value}); the URL rule keeps URLs out of the descriptor"
             )
-        elif HOST_RULE.match(value):
+        elif HOST_RULE.match(value.strip()):
             problems.append(
                 f"{DESCRIPTOR}: {name} holds a host and port ({value}); the host rule keeps them out of the descriptor"
             )
@@ -157,7 +169,7 @@ def catalog_problems(entity: Any, app: str, slug: str) -> list[str]:
             f"{where}: spec.lifecycle is {spec.get('lifecycle')!r}; allowed values: {', '.join(LIFECYCLES)}"
         )
     owner = str(spec.get("owner"))
-    if not (owner.startswith(OWNER_PREFIX) and TEAM.match(owner.removeprefix(OWNER_PREFIX))):
+    if not (owner.startswith(OWNER_PREFIX) and TEAM.fullmatch(owner.removeprefix(OWNER_PREFIX))):
         problems.append(f"{where}: spec.owner {owner!r} must be {OWNER_PREFIX}<team>, where {TEAM_RULE}")
     actual_slug = (metadata.get("annotations") or {}).get("github.com/project-slug")
     if actual_slug != slug:
@@ -181,7 +193,7 @@ def codeowners_problems(text: str, where: str = ".github/CODEOWNERS") -> list[st
     problems += [
         f"{where}:{number}: '{owner}' is not an @login or @org/team owner"
         for owner in owners
-        if not (owner.startswith("@") and OWNER.match(owner[1:]))
+        if not (owner.startswith("@") and OWNER.fullmatch(owner[1:]))
     ]
     return problems
 
