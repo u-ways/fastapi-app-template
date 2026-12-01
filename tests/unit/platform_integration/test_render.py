@@ -1,7 +1,7 @@
 """Tests for scripts/platform_integration/render.py: container commands and recipe arguments, no containers."""
 
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 import pytest
 import yaml
@@ -185,3 +185,76 @@ def test_should_pass_both_keys_through_the_recipe(tmp_path: Path) -> None:
     assert result.returncode != 0, "an unknown component fails"
     assert "unknown component blue-green; available components: canary, monitoring" in result.stderr, result.stderr
     assert not result.runtime_called, "before any container starts"
+
+
+# --- check-manifests -----------------------------------------------------------------------------------
+
+SCHEMAS = {"version": "1.34.12", "kubernetes": "https://k8s.example/{{.ResourceKind}}", "crds": "https://crd.example/x"}
+
+
+def test_should_run_kubeconform_read_only_with_network_for_schemas() -> None:
+    command = render.kubeconform_command("docker", PIN, Path("/out"), ["base.yaml"], "1000:1000", SCHEMAS)
+    text = joined(command)
+    for flag in (*HARDENED, "-u 1000:1000", "-v /out:/manifests:ro", "-strict", "-kubernetes-version 1.34.12"):
+        assert flag in text, f"kubeconform runs with {flag}"
+    assert "--network" not in command, "kubeconform needs the network for the pinned schemas"
+    assert command[-1] == "/manifests/base.yaml", "it validates the rendered files"
+    assert command.count("-schema-location") == 2, "Kubernetes and CRD schemas"
+
+
+def test_should_run_promtool_hardened_offline() -> None:
+    text = joined(render.promtool_command("docker", PIN, Path("/out"), "analysis-test.yml", "1000:1000"))
+    for flag in (*HARDENED, "--network none", "--tmpfs /tmp", "-u 1000:1000", "--entrypoint /bin/promtool"):
+        assert flag in text, f"promtool runs with {flag}"
+    assert text.endswith(f"{PIN} test rules /manifests/analysis-test.yml"), text
+
+
+def canary_template() -> dict[str, Any]:
+    data: dict[str, Any] = yaml.safe_load((ROOT / render.CANARY_TEMPLATE).read_text())
+    return data
+
+
+def test_should_substitute_the_test_arguments_and_defaults() -> None:
+    queries = render.analysis_queries(canary_template())
+    assert set(queries) == {"canary-scraped", "success-rate"}, "both metrics"
+    for query in queries.values():
+        assert "{{" not in query, "every placeholder is resolved"
+        assert 'namespace="demo"' in query, "the test namespace"
+        assert 'rollouts_pod_template_hash="canary1"' in query, "the test canary hash"
+    assert (
+        'http_requests_total{namespace="demo",rollouts_pod_template_hash="canary1",status=~"5.."}'
+        in (queries["success-rate"])
+    ), "the default requests metric and error filter"
+
+
+def test_should_refuse_an_unresolved_argument() -> None:
+    with pytest.raises(common.PlatformError, match=r"\{\{args\.missing\}\}"):
+        render.resolve('up{a="{{args.missing}}"}', {})
+
+
+def test_should_generate_the_eight_promtool_cases() -> None:
+    tests = render.promtool_tests({"success-rate": "SR", "canary-scraped": "CS"})["tests"]
+    expected = {
+        "success-rate: no series": ("SR", 1),
+        "success-rate: flat counters": ("SR", 1),
+        "success-rate: canary half 5xx": ("SR", 0.5),
+        "success-rate: canary only 5xx": ("SR", 0),
+        "success-rate: only the stable hash failing": ("SR", 1),
+        "canary-scraped: canary up 1": ("CS", 1),
+        "canary-scraped: canary up 0": ("CS", 0),
+        "canary-scraped: no up series for the canary hash": ("CS", 0),
+    }
+    found = {
+        t["name"]: (t["promql_expr_test"][0]["expr"], t["promql_expr_test"][0]["exp_samples"][0]["value"])
+        for t in tests
+    }
+    assert found == expected, "every case evaluates its metric's query with the expected value"
+    series = {t["name"]: [s["series"] for s in t["input_series"]] for t in tests}
+    assert series["success-rate: no series"] == [], "the idle canary has no series at all"
+    assert all("stable1" in s for s in series["canary-scraped: no up series for the canary hash"]), "stable only"
+
+
+def test_should_refuse_extra_arguments_for_check() -> None:
+    with pytest.raises(common.PlatformError, match="accepted keys: none") as raised:
+        render.run(["check", "fast=true"])
+    assert raised.value.code == 2, "a usage error"

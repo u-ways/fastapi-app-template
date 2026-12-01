@@ -349,6 +349,11 @@ configure-repository:
 render-workload *args:
     @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render workload "$@"
 
+# Render every manifest combination and the Workload into build/manifests/, then kubeconform, promtool and tests/manifests (needs a container runtime and network).
+[group('platform')]
+check-manifests:
+    @{{platform_tools}} {{uvr}} python -m scripts.platform_integration.render check
+
 # Print the Kubernetes manifests for a release: just render-manifests sha=<40-hex sha> [components=monitoring,canary] [repository=<image repository>].
 [group('platform')]
 [positional-arguments]
