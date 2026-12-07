@@ -3,7 +3,7 @@
 # runtime with no shell or package manager. See docs/IMAGE.md and docs/adr/005-build-the-image-once-and-promote-it.md.
 # Both base images are pinned by digest; Dependabot updates the FROM lines.
 
-FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS builder
 # The Python minor version; a contract test keeps it equal to .python-version. The patch release is the
@@ -31,7 +31,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --python "${PYTHON_VERSION}"
 
-FROM gcr.io/distroless/cc-debian13:latest@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44 AS runtime
+FROM gcr.io/distroless/cc-debian13:latest@sha256:2ff50a5ca32d33e00b1889977ea63e1baec14ae20cc6e0d4eb7559cf788934a0 AS runtime
 ARG APP_NAME=unknown
 ARG APP_DESCRIPTION=unknown
 ARG SOURCE_URL=unknown
