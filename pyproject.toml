@@ -6,13 +6,13 @@ description = "A production-ready FastAPI service with health checks, JWT authen
 requires-python = ">=3.15,<3.16"
 license = "MIT"
 dependencies = [
-    "fastapi==0.165.0",
-    "uvicorn[standard]==0.55.0",
+    "fastapi==0.168.3",
+    "uvicorn[standard]==0.58.0",
     "pydantic==2.14.4",
-    "pydantic-settings==2.16.3",
+    "pydantic-settings==2.16.4",
     "pyjwt[crypto]==2.15.1",
     "httpx==0.29.0",
-    "prometheus-client==0.26.0",
+    "prometheus-client==0.27.0",
     "opentelemetry-api==1.45.2",
     "opentelemetry-sdk==1.45.2",
     "opentelemetry-exporter-otlp-proto-http==1.45.2",
@@ -25,18 +25,18 @@ Repository = "https://github.com/u-ways/fastapi-app-template"
 
 [dependency-groups]
 dev = [
-    "ruff==0.17.6",
-    "mypy==2.4.1",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "pytest-timeout==2.4.0",
     "respx==0.23.1",
     "testcontainers==4.15.0",
     "openapi-spec-validator==0.9.0",
-    "httpx2==2.17.0",
-    "pyyaml==6.0.4",
+    "httpx2==2.18.1",
+    "pyyaml==6.0.5",
     "types-pyyaml==6.0.12.20261122",
-    "shellcheck-py==0.11.0.1",
+    "shellcheck-py==0.12.0.1",
     "ruamel-yaml==0.19.1",
     "jsonschema==4.26.0",
     "types-jsonschema==4.26.0.20261006",
